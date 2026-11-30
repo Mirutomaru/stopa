@@ -396,12 +396,16 @@ def process_source(
                 # F5.3 reparse — prokládaná verze parserové sady (provenience)
                 if pinned_parser_version is not None:
                     a.parser_version = pinned_parser_version
-            db.replace_artifacts_for_file(file_id, arts)
+            db.replace_artifacts_for_file(file_id, arts, commit=False)  # E2-2
             result.artifacts_extracted += len(arts)
             # P0 Core C2: Evidence Lineage — output_refs kroku extract (ID artefaktů)
             result.extracted_artifact_ids.extend(a.id for a in arts)
 
             # E2 Timeline Engine — materializace timeline + detekce nesrovnalostí.
+            # E2-2 — dávkování: události se sbírají do listu a píší v jednom
+            # executemany (místo per-event commitů); trvalost zajišťuje závěrečný
+            # per-file commit níže (soubor + artifacty + timeline = 1 transakce).
+            event_kwargs: list[dict] = []
             for a in arts:
                 if a.timestamp is None:
                     continue  # bez času události → není timeline event
@@ -423,22 +427,23 @@ def process_source(
                 except Exception:  # noqa: BLE001 — analytický bonus, ne kritická cesta
                     log.debug("subject extraction failed for artifact %s", a.id)
                     subject_values = ()
-                db.add_timeline_event(
-                    source_id=source_id,
-                    artifact_id=a.id,
-                    file_id=file_id,
-                    rel_path=wf.rel_path,
-                    event_type=a.artifact_type,
-                    ts_utc=a.timestamp,
-                    title=a.title,
-                    confidence=a.confidence,
-                    parser_version=a.parser_version,
-                    extracted_at=a.extracted_at,
-                    anomaly_flags=tuple(flags),
-                    ts_origin=getattr(a, "ts_origin", None) or "source",
-                    subject_values=subject_values,
-                )
+                event_kwargs.append({
+                    "source_id": source_id,
+                    "artifact_id": a.id,
+                    "file_id": file_id,
+                    "rel_path": wf.rel_path,
+                    "event_type": a.artifact_type,
+                    "ts_utc": a.timestamp,
+                    "title": a.title,
+                    "confidence": a.confidence,
+                    "parser_version": a.parser_version,
+                    "extracted_at": a.extracted_at,
+                    "anomaly_flags": tuple(flags),
+                    "ts_origin": getattr(a, "ts_origin", None) or "source",
+                    "subject_values": subject_values,
+                })
                 # průběžné doplnění kontextu — duplikát detekce + rozšiřování okna
+                # (inline: další artifact musí vidět předchozí timestamps — BC E2)
                 key = f"{a.artifact_type}|{a.title or ''}|{wf.rel_path}"
                 anomaly_ctx.seen_timestamps.append((a.timestamp, key))
                 if (anomaly_ctx.window_start is None
@@ -447,6 +452,13 @@ def process_source(
                 if (anomaly_ctx.window_end is None
                         or a.timestamp > anomaly_ctx.window_end):
                     anomaly_ctx.window_end = a.timestamp
+            if event_kwargs:
+                db.add_timeline_events(event_kwargs, commit=False)  # E2-2
+
+        # E2-2 — per-file transakce: řádek souboru + artifacty + timeline události
+        # commítujeme JEDNOKRÁTNĚ na konec zpracování souboru (dříve O(artifactů)
+        # commitů → fsync storm; semantika trvalosti F2.4 checkpointing zůstává).
+        db.commit()
 
         if progress is not None and ((i + 1) % 10 == 0 or i + 1 == n):
             progress(skipped + i + 1, total)

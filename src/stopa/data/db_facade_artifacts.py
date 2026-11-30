@@ -25,9 +25,15 @@ class ArtifactsFacadeMixin:
         self.artifact_repo.upsert_artifact(art)
         PROCESS_CACHE.invalidate(self._cache_scope)
 
-    def replace_artifacts_for_file(self, file_id: str, arts: list[Artifact]) -> int:
-        """Idempotentní výměna artifactů jednoho souboru (re-ingest → čisté data)."""
-        n = self.artifact_repo.replace_artifacts_for_file(file_id, arts)
+    def replace_artifacts_for_file(
+        self, file_id: str, arts: list[Artifact], *, commit: bool = True
+    ) -> int:
+        """Idempotentní výměna artifactů jednoho souboru (re-ingest → čisté data).
+
+        E2-2 — ``commit=False`` pro sloučení do okolní transakce (pipeline);
+        default True = BC. Query cache se invaliduje v obou případech.
+        """
+        n = self.artifact_repo.replace_artifacts_for_file(file_id, arts, commit=commit)
         PROCESS_CACHE.invalidate(self._cache_scope)
         return n
 
@@ -205,8 +211,13 @@ class ArtifactsFacadeMixin:
         anomaly_flags: tuple[str, ...] | list[str] = (),
         ts_origin: str = "source",  # STP-018: source (z obsahu) | derived (MACE apod.)
         subject_values: tuple[str, ...] | list[str] = (),  # STP-018: normalizované entity subjektu
+        commit: bool = True,  # E2-2: pipeline slučuje do per-file transakce; BC default
     ) -> str:
-        """Explicitní insert jednoho timeline eventu (ROADMAP E2 bod 2)."""
+        """Explicitní insert jednoho timeline eventu (ROADMAP E2 bod 2).
+
+        E2-2 — ``commit=False`` odloží trvalost na volajícího (per-file
+        transakce v pipeline); default True zachovává původní chování.
+        """
         event_id = self.artifact_repo.add_timeline_event(
             source_id=source_id,
             ts_utc=ts_utc,
@@ -221,13 +232,39 @@ class ArtifactsFacadeMixin:
             anomaly_flags=anomaly_flags,
             ts_origin=ts_origin,
             subject_values=subject_values,
+            commit=commit,
         )
         # F4.2 — live push nového timeline eventu (WS klienti).
-        self._emit_web_event("timeline.event", {
+        self._emit_web_event("timeline.event", self._timeline_event_payload(
+            event_id, source_id=source_id, title=title, ts_utc=ts_utc,
+            event_type=event_type, anomaly_flags=anomaly_flags))
+        return event_id
+
+    @staticmethod
+    def _timeline_event_payload(
+        event_id: str, *, source_id: str, title: str | None, ts_utc: datetime,
+        event_type: str, anomaly_flags: tuple[str, ...] | list[str],
+    ) -> dict:
+        """F4.2/E2-2 — WS payload timeline eventu (sdíleno single + batch cesta)."""
+        return {
             "event_id": event_id, "source_id": source_id, "title": title,
             "ts_utc": ts_utc.isoformat() if hasattr(ts_utc, "isoformat") else str(ts_utc),
-            "event_type": event_type, "anomaly_flags": list(anomaly_flags)})
-        return event_id
+            "event_type": event_type, "anomaly_flags": list(anomaly_flags)}
+
+    def add_timeline_events(self, events: list[dict], *, commit: bool = True) -> list[str]:
+        """E2-2 — dávkovaný insert timeline eventů (executemany + jedna transakce).
+
+        ``events`` — dicty se stejnými klíči jako kwargs `add_timeline_event`.
+        F4.2 parita: každý event spouští tentýž WS push jako single cesta
+        (pořadí i obsah identické; liší se jen vygenerované event_id).
+        """
+        ids = self.artifact_repo.add_timeline_events(events, commit=commit)
+        for event_id, ev in zip(ids, events):
+            flags = ev.get("anomaly_flags", ()) or ()
+            self._emit_web_event("timeline.event", self._timeline_event_payload(
+                event_id, source_id=ev["source_id"], title=ev.get("title"),
+                ts_utc=ev["ts_utc"], event_type=ev["event_type"], anomaly_flags=flags))
+        return ids
 
     def list_timeline_events(
         self,

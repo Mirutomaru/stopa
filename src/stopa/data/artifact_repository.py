@@ -19,12 +19,85 @@ from stopa.domain.lineage import LineageEvent
 from stopa.domain.reproducibility import AnalysisOperation, env_snapshot
 from stopa.models import Artifact, new_id
 
+# E2-2 — sdílené SQL + konstrukce řádků (executemany cesty používají totéž co
+# single-row cesty → deterministická serializace bez duplicity logiky).
+_ARTIFACT_INSERT_SQL = (
+    "INSERT INTO artifacts (id, source_id, file_id, rel_path,"
+    " artifact_type, timestamp, title, details_json,"
+    " confidence, parser_version, extracted_at, anomaly_flags,"
+    " provenance_json, validation_status)"
+    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+)
+
+_TIMELINE_INSERT_SQL = (
+    "INSERT INTO timeline_events (id, source_id, artifact_id, file_id,"
+    " rel_path, event_type, ts_utc, title, confidence, parser_version,"
+    " extracted_at, anomaly_flags, ts_origin, subject_values_json)"
+    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+)
+
 
 class ArtifactRepository:
     """Artifacty + findings + lineage + analytické operace + timeline."""
 
     def __init__(self, conn: sqlite3.Connection) -> None:
         self.conn = conn
+
+    @staticmethod
+    def _artifact_row(art: Artifact) -> tuple:
+        """E2-2 — řádek pro ``artifacts`` (sdíleno upsert + batch replace)."""
+        return (
+            art.id,
+            art.source_id,
+            art.file_id,
+            art.rel_path,
+            art.artifact_type,
+            _iso(art.timestamp),
+            art.title,
+            json.dumps(art.details, ensure_ascii=False),
+            art.confidence,
+            art.parser_version,
+            _iso(art.extracted_at),
+            ",".join(art.anomaly_flags) if art.anomaly_flags else None,
+            json.dumps([p.model_dump(mode="json") for p in art.provenance], ensure_ascii=False),
+            art.validation_status,
+        )
+
+    @staticmethod
+    def _timeline_row(
+        event_id: str,
+        *,
+        source_id: str,
+        ts_utc: datetime,
+        event_type: str,
+        artifact_id: str | None = None,
+        file_id: str | None = None,
+        rel_path: str | None = None,
+        title: str | None = None,
+        confidence: float | None = None,
+        parser_version: str | None = None,
+        extracted_at: datetime | None = None,
+        anomaly_flags: tuple[str, ...] | list[str] = (),
+        ts_origin: str = "source",
+        subject_values: tuple[str, ...] | list[str] = (),
+    ) -> tuple:
+        """E2-2 — řádek pro ``timeline_events`` (sdíleno single + batch cesta)."""
+        return (
+            event_id,
+            source_id,
+            artifact_id,
+            file_id,
+            rel_path,
+            event_type,
+            _iso(ts_utc),
+            title,
+            confidence,
+            parser_version,
+            _iso(extracted_at),
+            ",".join(anomaly_flags) if anomaly_flags else None,
+            ts_origin,
+            json.dumps(list(subject_values)) if subject_values else None,
+        )
 
     # ── P0 Core C1: Unified Evidence Model — artifacts ───────────────
     def upsert_artifact(self, art: Artifact) -> None:
@@ -39,61 +112,27 @@ class ArtifactRepository:
             "DELETE FROM artifacts WHERE source_id = ? AND artifact_type = ? AND rel_path IS ?",
             (art.source_id, art.artifact_type, art.rel_path),
         )
-        self.conn.execute(
-            "INSERT INTO artifacts (id, source_id, file_id, rel_path,"
-            " artifact_type, timestamp, title, details_json,"
-            " confidence, parser_version, extracted_at, anomaly_flags,"
-            " provenance_json, validation_status)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                art.id,
-                art.source_id,
-                art.file_id,
-                art.rel_path,
-                art.artifact_type,
-                _iso(art.timestamp),
-                art.title,
-                json.dumps(art.details, ensure_ascii=False),
-                art.confidence,
-                art.parser_version,
-                _iso(art.extracted_at),
-                ",".join(art.anomaly_flags) if art.anomaly_flags else None,
-                json.dumps([p.model_dump(mode="json") for p in art.provenance], ensure_ascii=False),
-                art.validation_status,
-            ),
-        )
+        self.conn.execute(_ARTIFACT_INSERT_SQL, self._artifact_row(art))
         self.conn.commit()
 
-    def replace_artifacts_for_file(self, file_id: str, arts: list[Artifact]) -> int:
-        """Idempotentní výměna artifactů jednoho souboru (re-ingest → čisté data)."""
-        self.conn.execute("DELETE FROM artifacts WHERE file_id = ?", (file_id,))
+    def replace_artifacts_for_file(
+        self, file_id: str, arts: list[Artifact], *, commit: bool = True
+    ) -> int:
+        """Idempotentní výměna artifactů jednoho souboru (re-ingest → čisté data).
+
+        E2-2 — ``executemany`` místo per-row execute; validace běží PŘED zápisem
+        (vše/nebo-nic). ``commit=False`` umožní volajícímu sloučit operaci do
+        okolní transakce (pipeline commítuje jednou na soubor); default True = BC
+        pro přímé volatele.
+        """
         for a in arts:
             if a.source_id is None:
                 raise ValueError(f"Artifact {a.id} nemá source_id")
-            self.conn.execute(
-                "INSERT INTO artifacts (id, source_id, file_id, rel_path,"
-                " artifact_type, timestamp, title, details_json,"
-                " confidence, parser_version, extracted_at, anomaly_flags,"
-                " provenance_json, validation_status)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (
-                    a.id,
-                    a.source_id,
-                    a.file_id,
-                    a.rel_path,
-                    a.artifact_type,
-                    _iso(a.timestamp),
-                    a.title,
-                    json.dumps(a.details, ensure_ascii=False),
-                    a.confidence,
-                    a.parser_version,
-                    _iso(a.extracted_at),
-                    ",".join(a.anomaly_flags) if a.anomaly_flags else None,
-                    json.dumps([p.model_dump(mode="json") for p in a.provenance], ensure_ascii=False),
-                    a.validation_status,
-                ),
-            )
-        self.conn.commit()
+        self.conn.execute("DELETE FROM artifacts WHERE file_id = ?", (file_id,))
+        if arts:
+            self.conn.executemany(_ARTIFACT_INSERT_SQL, [self._artifact_row(a) for a in arts])
+        if commit:
+            self.conn.commit()
         return len(arts)
 
     def clear_timeline_events(self, source_id: str | None = None) -> int:
@@ -506,6 +545,7 @@ class ArtifactRepository:
         anomaly_flags: tuple[str, ...] | list[str] = (),
         ts_origin: str = "source",  # STP-018: source (z obsahu) | derived (MACE apod.)
         subject_values: tuple[str, ...] | list[str] = (),  # STP-018: normalizované entity subjektu
+        commit: bool = True,  # E2-2: pipeline slučuje do per-file transakce (BC default vlastní commit)
     ) -> str:
         """Explicitní insert jednoho timeline eventu (ROADMAP E2 bod 2).
 
@@ -514,34 +554,72 @@ class ArtifactRepository:
         STP-018: ``ts_origin`` rozlišuje source vs derived timestamp;
         ``subject_values`` (normalizované entity) slouží detekci časových
         rozporů (souběžné aktivity jednoho subjektu).
+        E2-2: ``commit=False`` odloží trvalost na volajícího (pipeline commítuje
+        jednou na soubor); default True = původní chování pro přímé volatele.
         """
         event_id = new_id("tl")
         self.conn.execute(
-            "INSERT INTO timeline_events (id, source_id, artifact_id, file_id,"
-            " rel_path, event_type, ts_utc, title, confidence, parser_version,"
-            " extracted_at, anomaly_flags, ts_origin, subject_values_json)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
+            _TIMELINE_INSERT_SQL,
+            self._timeline_row(
                 event_id,
-                source_id,
-                artifact_id,
-                file_id,
-                rel_path,
-                event_type,
-                _iso(ts_utc),
-                title,
-                confidence,
-                parser_version,
-                _iso(extracted_at),
-                ",".join(anomaly_flags) if anomaly_flags else None,
-                ts_origin,
-                json.dumps(list(subject_values)) if subject_values else None,
+                source_id=source_id,
+                ts_utc=ts_utc,
+                event_type=event_type,
+                artifact_id=artifact_id,
+                file_id=file_id,
+                rel_path=rel_path,
+                title=title,
+                confidence=confidence,
+                parser_version=parser_version,
+                extracted_at=extracted_at,
+                anomaly_flags=anomaly_flags,
+                ts_origin=ts_origin,
+                subject_values=subject_values,
             ),
         )
-        # F6.1 — explicitní commit: bez něj se insert ztratí při close() bez commitu
-        # (Python sqlite3 implicit transaction; ostatní write metody v tomto repo commítují).
-        self.conn.commit()
+        if commit:
+            # F6.1 — explicitní commit: bez něj se insert ztratí při close() bez commitu
+            # (Python sqlite3 implicit transaction; ostatní write metody v tomto repo commítují).
+            self.conn.commit()
         return event_id
+
+    def add_timeline_events(self, events: list[dict], *, commit: bool = True) -> list[str]:
+        """E2-2 — dávkovaný insert timeline eventů (``executemany`` + jedna transakce).
+
+        ``events`` — seznam dictů se stejnými klíči jako kwargs
+        `add_timeline_event`; konstrukce řádku (ID, serializace) je sdílená
+        se single-event cestou → deterministicky totožné data. Vrací ID
+        vygenerovaných řádků ve vstupním pořadí. Default ``commit=True`` drží
+        BC sémantiku trvalosti; pipeline předává False a commítuje jednou na
+        soubor společně s artifacty (per-file transakce).
+        """
+        ids: list[str] = []
+        rows: list[tuple] = []
+        for ev in events:
+            event_id = new_id("tl")
+            ids.append(event_id)
+            rows.append(
+                self._timeline_row(
+                    event_id,
+                    source_id=ev["source_id"],
+                    ts_utc=ev["ts_utc"],
+                    event_type=ev["event_type"],
+                    artifact_id=ev.get("artifact_id"),
+                    file_id=ev.get("file_id"),
+                    rel_path=ev.get("rel_path"),
+                    title=ev.get("title"),
+                    confidence=ev.get("confidence"),
+                    parser_version=ev.get("parser_version"),
+                    extracted_at=ev.get("extracted_at"),
+                    anomaly_flags=ev.get("anomaly_flags", ()),
+                    ts_origin=ev.get("ts_origin") or "source",
+                    subject_values=ev.get("subject_values", ()),
+                )
+            )
+        self.conn.executemany(_TIMELINE_INSERT_SQL, rows)
+        if commit:
+            self.conn.commit()
+        return ids
 
     def list_timeline_events(
         self,
