@@ -26,6 +26,7 @@ from stopa.domain.report import (
     TimelineEvent,
     build_html,
 )
+from stopa.presentation.court_audit import collect_court_audit
 
 log = logging.getLogger("stopa.presentation.report")
 
@@ -172,6 +173,13 @@ def build_report_data(db: CaseDB, case_id: str) -> ReportData:
         log.warning("integrity kontrolní body se nepodařilo načíst", exc_info=True)
         integrity_checkpoints = ()
 
+    # E5-1 — SWGDE/Daubert soudní audit sekce (fail-closed statusy; IO vrstva).
+    try:
+        court_audit_section = collect_court_audit(db, case_id)
+    except Exception:  # stará DB bez pečetí/audit chain → sekce nenaplněna, report stojí
+        log.warning("soudní audit sekce se nepodařilo naplnit", exc_info=True)
+        court_audit_section = None
+
     return ReportData(
         case_id=case.id,
         case_name=case.name,
@@ -195,6 +203,7 @@ def build_report_data(db: CaseDB, case_id: str) -> ReportData:
         lineage_steps=lineage_steps,
         integrity_pub_key=integrity_pub_key,
         integrity_checkpoints=integrity_checkpoints,
+        court_audit=court_audit_section,
     )
 
 

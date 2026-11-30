@@ -736,6 +736,7 @@ def to_zip_bundle(
     datasets: dict[str, list[dict[str, Any]]],
     case_id: str,
     generated_at_utc: str,
+    extra_files: dict[str, bytes] | None = None,
 ) -> bytes:
     """Sestaví deterministický ZIP bundle všech datasetů případu (STP-068).
 
@@ -747,6 +748,10 @@ def to_zip_bundle(
     (reprodukovatelnost C4).
 
     Chybějící dataset v ``datasets`` → prázdný CSV (jen hlavička), ne chyba.
+
+    E5-1: volitelné ``extra_files`` (např. soudní audit sekce JSON) se přidává
+    po CSV datech v pevném pořadí (jména ascending); manifest získa aditivní
+    pole ``kind="json"``. ``None`` → byte-exact starý výstup (BC STP-068/069).
     """
     zip_time = _bundle_zip_time(generated_at_utc)  # fail-fast na neplatný čas
 
@@ -762,6 +767,16 @@ def to_zip_bundle(
             "name": name,
             "dataset": ds,
             "records": len(records),
+            "sha256": hashlib.sha256(data).hexdigest(),
+        })
+
+    extras = dict(extra_files) if extra_files else {}  # E5-1 — dodatečné soubory
+    for name in sorted(extras):  # deterministické pořadí (jména ascending)
+        data = extras[name]
+        entries.append((name, data))
+        manifest_files.append({
+            "kind": "json",
+            "name": name,
             "sha256": hashlib.sha256(data).hexdigest(),
         })
 

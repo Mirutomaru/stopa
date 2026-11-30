@@ -49,12 +49,21 @@ def cmd_export(args: argparse.Namespace) -> int:
             "timeline": timeline_records(db.list_timeline_events(limit=args.limit)),
             "correlations": correlation_records(db.list_correlations(args.case_id)),
         }
-        data = to_zip_bundle(datasets, args.case_id, generated_at_utc)
+        # E5-1 — SWGDE/Daubert soudní audit balíček do bundlu (fail-closed statusy;
+        # chybějící lockfile/piny = explicitní "missing", ne tiché OK).
+        from stopa.presentation.court_audit import collect_court_audit, render_court_audit_json
+
+        court_audit_section = collect_court_audit(db, args.case_id)
+        extra_files = {
+            f"{args.case_id}_court_audit.json": render_court_audit_json(court_audit_section)
+        }
+        data = to_zip_bundle(datasets, args.case_id, generated_at_utc, extra_files=extra_files)
         out_path = Path(args.out).expanduser() if args.out else None
         if out_path is not None:
             out_path.parent.mkdir(parents=True, exist_ok=True)
             out_path.write_bytes(data)
-            print(f"ZIP bundle (3 datasety): {out_path}")
+            verdict = "OK" if court_audit_section.get("ok") else "S VYHRÁDKAMI"
+            print(f"ZIP bundle (3 datasety + soudní audit {verdict}): {out_path}")
         else:
             sys.stdout.buffer.write(data)
         db.log_operation(

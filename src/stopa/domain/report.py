@@ -23,6 +23,7 @@ from __future__ import annotations
 import html
 from dataclasses import dataclass, field
 from datetime import datetime
+from typing import Any
 
 from stopa.domain.i18n import normalize_lang, t, t_fmt
 from stopa.domain.output_schema import OUTPUT_SCHEMA_VERSION  # H3 — verze výstupního schématu
@@ -143,6 +144,9 @@ class ReportData:
     lineage_steps: int = 0  # počet kroků evidence lineage (C2) pro případ
     integrity_pub_key: str | None = None  # Ed25519 veřejný klíč případu (C4), b64
     integrity_checkpoints: tuple[dict[str, object], ...] = ()  # kontrolní body (C4)
+    # E5-1 — SWGDE/Daubert soudní audit sekce (hotový dict z presentation.court_audit;
+    # None → sekce 21 se vykreslí jako „nenaplněna“):
+    court_audit: dict[str, Any] | None = None
 
 
 def _esc(v: object) -> str:
@@ -881,6 +885,98 @@ def build_html(data: ReportData, lang: str | None = None, _clock=None) -> str:
         parts.append("</table>")
     else:
         parts.append("<p class='small'>—</p>")
+
+    # ── E5-1: sekce 21 — Soudní audit (SWGDE/Daubert) ────────────────
+    parts.append(f"<h2>21. {t('sec_court_audit', L)}</h2>")
+    ca = data.court_audit
+    if not isinstance(ca, dict):
+        parts.append(f"<p class='small'>{_esc(t('ca_absent', L))}</p>")
+    else:
+        env_ca = ca.get("environment") or {}
+        lock = env_ca.get("requirements_lock") or {}
+        pins = env_ca.get("wheel_pins") or {}
+        seal = ca.get("sealing") or {}
+        chain = ca.get("seal_chain") if isinstance(ca.get("seal_chain"), dict) else None
+        ahc = ca.get("audit_hash_chain") if isinstance(ca.get("audit_hash_chain"), dict) else None
+        cps = ca.get("integrity_checkpoints") or {}
+        pv = ca.get("parser_validation") or {}
+
+        def _flag(flag: object) -> str:
+            """Fail-closed verdikt elementu — True/False explicit, None = „—“."""
+            if flag is True:
+                return t("ca_ok", L)
+            if flag is False:
+                return t("ca_bad", L)
+            return "—"
+
+        rows: list[tuple[str, object]] = [
+            (t("ca_stopa_version", L), str(env_ca.get("stopa_version") or "—")),
+            (
+                t("ca_requirements_lock", L),
+                f"{lock.get('sha256') or '—'} [{lock.get('status', 'missing')!s}]",
+            ),
+        ]
+        pin_specs = pins.get("wheels") if isinstance(pins.get("wheels"), dict) else {}
+        if pin_specs:
+            pin_detail = " ".join(
+                f"{arch}: {(spec.get('sha256') or '—')[:16]}…"
+                for arch, spec in sorted(pin_specs.items())
+                if isinstance(spec, dict)
+            )
+        else:
+            pin_detail = "—"
+        rows.append((t("ca_wheel_pins", L), f"[{pins.get('status', 'missing')!s}] {pin_detail}"))
+        seal_total = int(seal.get("seals_total") or 0)
+        if seal_total:
+            rows.append((t("ca_seals", L), f"{_flag(seal.get('all_ok'))} ({seal_total})"))
+        else:
+            rows.append((t("ca_seals", L), t("ca_no_seals", L)))
+        if chain is not None:
+            err = chain.get("error")
+            rows.append(
+                (t("ca_chain_v2", L), f"{_flag(chain.get('verified'))}" + (f" — {err}" if err else ""))
+            )
+        if ahc is not None:
+            reason = ahc.get("reason")
+            rows.append(
+                (
+                    t("ca_audit_hash_chain", L),
+                    f"{_flag(ahc.get('ok'))} ({int(ahc.get('rows_checked') or 0)} {t('ca_rows', L)})"
+                    + (f" — {reason}" if reason else ""),
+                )
+            )
+        rows.append(
+            (
+                t("ca_checkpoints", L),
+                (
+                    f"{_flag(cps.get('valid') == cps.get('total'))} "
+                    f"({int(cps.get('valid') or 0)}/{int(cps.get('total') or 0)} {t('ca_valid', L)})"
+                ),
+            )
+        )
+        if pv:
+            rows.append(
+                (
+                    t("ca_parser_validation", L),
+                    f"{int(pv.get('validated') or 0)}/{int(pv.get('count') or 0)} "
+                    + t("ca_parsers_validated", L)
+                    + "; "
+                    + t("ca_diff_validated", L)
+                    + f": {len(pv.get('differentially_validated') or [])}",
+                )
+            )
+        rows.append((t("ca_verdict", L), _flag(ca.get("ok"))))
+        if ca.get("digest"):
+            rows.append((t("ca_digest", L), str(ca["digest"])))
+
+        parts.append("<table class='meta'>")
+        for k, v in rows:
+            parts.append(f"<tr><td>{_esc(k)}</td><td>{_esc(v)}</td></tr>")
+        parts.append("</table>")
+        full_log = ca.get("audit_log") if isinstance(ca.get("audit_log"), dict) else {}
+        parts.append(
+            f"<p class='small'>{t('ca_audit_log_note', L).format(count=int(full_log.get('count') or 0), case_id=_esc(data.case_id))}</p>"
+        )
 
     # ── patička ────────────────────────────────────────────────
     parts.append(

@@ -284,6 +284,33 @@ _STRINGS: dict[str, tuple[str, str]] = {
     # ── sekce 20 — Příloha C: rozložení důvěryhodnosti ──────────
     "sec_app_confidence": ("Příloha C — Rozložení důvěryhodnosti", "Appendix C — Confidence distribution"),
     "th_level": ("Úroveň", "Level"),
+    # ── E5-1: sekce 21 — Soudní audit (SWGDE/Daubert) ────────────────
+    "sec_court_audit": ("Soudní audit (SWGDE/Daubert)", "Court audit (SWGDE/Daubert)"),
+    "ca_absent": (
+        "Audit sekce nenaplněna (starší verze reportu — viz soudní audit balíček ve STP-068 bundlu).",
+        "Audit section not populated (older report version — see the court audit package in the STP-068 bundle).",
+    ),
+    "ca_stopa_version": ("Verze nástroje STOPA", "STOPA tool version"),
+    "ca_requirements_lock": ("requirements.lock (SHA-256)", "requirements.lock (SHA-256)"),
+    "ca_wheel_pins": ("Wheel piny SHA-256 (.github/wheel_pins.json)", "Wheel pins SHA-256 (.github/wheel_pins.json)"),
+    "ca_seals": ("Pečeti F5.1 (Merkle + Ed25519, re-hash)", "F5.1 seals (Merkle + Ed25519, re-hash)"),
+    "ca_no_seals": ("žádné pečeti v case DB", "no seals in case DB"),
+    "ca_chain_v2": ("Řetěz pečetí v2 (P4-6)", "Seal chain v2 (P4-6)"),
+    "ca_audit_hash_chain": ("Hash řetězec audit logu", "Audit log hash chain"),
+    "ca_rows": ("řádků", "rows"),
+    "ca_checkpoints": ("Integrity checkpointy (re-hash)", "Integrity checkpoints (re-hash)"),
+    "ca_valid": ("platných podpisů", "valid signatures"),
+    "ca_parser_validation": ("Validace parserů C3/diferenciální (P0-4/STP-074)", "Parser validation C3/differential (P0-4/STP-074)"),
+    "ca_parsers_validated": ("parserů validováno", "parsers validated"),
+    "ca_diff_validated": ("diferenciálně validováno", "differentially validated"),
+    "ca_verdict": ("Celkový verdikt (fail-closed)", "Overall verdict (fail-closed)"),
+    "ca_digest": ("Digest sekce (SHA-256, deterministický)", "Section digest (SHA-256, deterministic)"),
+    "ca_ok": ("OK", "OK"),
+    "ca_bad": ("S VYHRÁDKAMI", "WITH CAVEATS"),
+    "ca_audit_log_note": (
+        "Kompletní výpis audit trailu ({count} záznamů) viz {case_id}_court_audit.json ve STP-068 bundlu.",
+        "Full audit trail listing ({count} records) see {case_id}_court_audit.json in the STP-068 bundle.",
+    ),
     # ── patička ────────────────────────────────────────────────
     "footer": (
         ("STOPA report — případ {case_id}, vygenerován {ts}. Hash manifest slouží "
