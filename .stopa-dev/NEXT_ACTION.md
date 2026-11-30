@@ -51,7 +51,23 @@ report/export/bundle/H2-H3/p05/stp022 = 149p + b11 i18n parita 8p + p14 CLI surf
 p48 i18n = 25p — vše EXIT=0; ruff clean; pyright 0 errorů. FULL suite **EXIT=0 — 6020
 passed / 2 skipped**. CI run 46485703989 na `07c47cf` = success 11/11 (push EVOLUCE fáze 1 `90f7eba..07c47cf` + f14 min-CI fix).
 
-**START = E2-1 benchmark brána pro 3 velikosti případů (fáze 2 EVOLUCE).** Předtím:
+**DONE E2-1** (`dad5e6e`) — benchmark brána pro 3 velikosti případů (fáze 2 EVOLUCE):
+rozšíření STP-043/044 CI gate na tři osy median_ms + p95_ms + ram_peak_bytes
+(baseline v3, BC z v1/v2 — chybějící osa u legacy záznamu se neporovnává; save
+deterministický sorted keys); nové case workloads `case.ingest.{small,medium,large}`
+(4/12/36 souborů access.log × 40 řádků, ingest na čisté DB per iterace — jinak by
+se artefakty akumulovaly) + `case.query.{small,medium,large}` (FTS5 files term +
+in-artifact term + COUNT, K=10, reusing same-size ingest DB); šumové podlahy: časové
+osy 0.5 ms, RAM osa `--min-delta-ram-bytes` 256 KiB (agregace = max peaku); report
+REGRESIE nese axis + unit; CLI `ci_benchmark.py --suite core|parsers|cases|all`
+(default all — CI zahrnuje i case velikosti) a STP-044 e2e mechaniky přeskočeny na
+levnější suite (timeout 600 s). Testy: nová tests/test_e2_benchmark_cases.py
+(determinismus stromů byte-identicky, ingest/query small ground truth, RAM osa brány,
+dispatch suite=cases) + rozšířeny STP-043/044; cíleně E2+STP-043 34p/0f EXIT=0 +
+STP-044 e2e 6p EXIT=0, ruff clean. FULL suite **EXIT=0 — 6032 passed /
+2 skipped**. CI TBD.
+
+**START = E2-2 SQLite dávkovaný ingest (fáze 2 EVOLUCE).** Předtím:
 # NEJBLIŽŠÍ AKCE — STOPA (2026-11-28, RELEASE 2.8 POST-RELEASE VLNA 37 / STP-081)
 
 ## Hotovo právě teď: **RELEASE 2.8 post-release — vlna 37 / STP-081 = Apache/Nginx combined access log parser + reference varianta apache_combined (§7)**

@@ -82,9 +82,21 @@ web/app.py + web/routers/cases.py×2 → shutdown/WSDisconnect s exc_info logem.
 
 ## Fáze 2 — výkon + parser health
 
-### E2-1 Benchmark brána pro 3 velikosti případů (malý/střední/větší):
+### E2-1 Benchmark brána pro 3 velikosti případů (malý/střední/větší): — **DONE**
 propustnost ingestu, paměťová stopa, latence dotazů → `scripts/benchmark` +
 zlaté baselines; CI selže jen při regresii nad prahem.
+
+**DONE 2026-11-30 (`dad5e6e`)** — rozšíření existující STP-043/044 brány na tři osy
+(median_ms, p95_ms, ram_peak_bytes; baseline v3 BC z v1/v2) + case workloads
+`case.ingest.{small,medium,large}` (deterministické access_log stromy 4/12/36 souborů
+× 40 řádků, čistá DB per iterace — jinak by artefakty akumulovaly) a
+`case.query.{small,medium,large}` (FTS5 files term + in-artifact term + COUNT, K=10,
+reusing ingest DB); šumové podlahy 0.5 ms / 256 KiB (`--min-delta-ram-bytes`, RAM
+agregace = max peaku), report REGRESIE nese axis + unit; `ci_benchmark.py --suite
+core|parsers|cases|all` (default all — CI běh zahrnuje case velikosti); STP-044 e2e
+mechaniky na levnější suite (timeout 600 s). Nová tests/test_e2_benchmark_cases.py +
+rozšířeny STP-043/044; cíleně E2+STP-043 34p/0f + e2e 6p EXIT=0, ruff clean.
+FULL suite EXIT=0 6032p/2s. Detail: `.stopa-dev/NEXT_ACTION.md`.
 
 ### E2-2 SQLite dávkovaný ingest: `executemany` + transakce na batch u cesty
 `add` (měřit nejdřív — žádné slepé refaktory; schema v29 beze změny, pokud
@@ -134,4 +146,5 @@ egress záruky nesmí klesnout).
 | E1-2 | DONE 2026-11-30 | `0d2feb4` | cíleně AI 121p/0f + PII/gr/RAG 86p/0f, ruff clean; FULL EXIT=0 5982p/2s (+ fix p14 golden) |
 | E1-3 | DONE 2026-11-30 | `71a88a6` | B8+p12+h1 cíleně 84p/0f, ruff clean; except+pass review 13/13 odůvodněno (H1 guard) |
 | E5-1 | DONE 2026-11-30 | `7c1bdcd` | +20 testů, cíleně 20/20+149p+b11 8p+p14/p48 25p EXIT=0, ruff clean; FULL EXIT=0 6020p/2s |
-| E2-1…E4-3 | TODO (fáze 2/3) | — | — |
+| E2-1 | DONE 2026-11-30 | `dad5e6e` | cíleně E2+STP-043 34p/0f + STP-044 e2e 6p EXIT=0, ruff clean; FULL EXIT=0 6032p/2s |
+| E2-2…E4-3 | TODO (fáze 2/3) | — | — |
