@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
-"""CI benchmark job — ETAPA D vlna 1 (STP-043) + B6 statistická brána.
+"""CI benchmark job — ETAPA D vlna 1 (STP-043) + B6 statistická brána + E2-1.
 
-Spustí STOPA benchmark engine (suite=all), porovná aktuální doby s baseline
-na DVOU osách — medián i P95 per-scénář (ocas latence se neskrývá) — a na
-regresii > threshold AND ≥ min_delta_ms skončí exit code 1 (šum se nehlásí:
-dvojí práh % drift + absolutní minimum platí pro obě osy).
+Spustí STOPA benchmark engine (suite=all), porovná aktuální hodnoty s baseline
+na TŘECH osách per-scénář: medián a P95 (čas, ms — ocas latence se neskrývá)
+a RAM špička (E2-1, bytes — paměťová stopa workloadu). Na regresii > threshold
+AND ≥ absolutní šumové podlaze skončí exit code 1 (šum se nehlásí: dvojí práh
+% drift + absolutní minimum; časové osy v ms --min-delta-ms, RAM osa v bytech
+--min-delta-ram-bytes).
 
 Výsledek se vypíše jako JSON na stdout a (volitelně) do artifact souboru.
 
-Baseline formát v2 (B6): results[name] = {"median_ms": x, "p95_ms": y};
-v1 (results[name] = float) se čte zpět jen jako osa medián (BC při migraci).
+Baseline formát v3 (E2-1): results[name] = {"median_ms": x, "p95_ms": y,
+"ram_peak_bytes": z}; v2 (bez ram_peak_bytes) i v1 (results[name] = float) se
+čtou zpět BC — chybějící osa u dané položky se neporovnává.
 
 Usage:
     python scripts/ci_benchmark.py [--baseline PATH] [--threshold 0.20]
@@ -18,7 +21,8 @@ Usage:
 
 Exit codes:
     0 — OK (bez regresí, nebo --update-baseline)
-    1 — detekována regrese > threshold a ≥ min_delta_ms (osa medián NEBO p95)
+    1 — detekována regrese > threshold a ≥ šumová podlaha (osa medián NEBO p95
+        NEBO ram; RAM osa navíc vyžaduje drift ≥ --min-delta-ram-bytes)
     2 — chyba běhu (engine selhal, baseline poškozená)
 """
 from __future__ import annotations
@@ -32,19 +36,25 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_BASELINE = REPO_ROOT / "benchmarks" / "baseline.json"
-BASELINE_VERSION = 2  # B6: osa medián + P95
+BASELINE_VERSION = 3  # E2-1: osa medián + P95 + RAM špička (bytes)
 
-# name → {"median_ms": float, "p95_ms": float | None}
+# name → {"median_ms": float, "p95_ms": float | None, "ram_peak_bytes": float}
 MetricMap = dict[str, dict[str, float | None]]
 
 
 def _metric(r) -> dict[str, float | None]:
-    """BenchmarkResult → osa medián/P95 (fallback na průměr u starých výsledků)."""
+    """BenchmarkResult → osy medián/P95/RAM (fallback na průměr u starých)."""
     median = getattr(r, "median_ms", None)
     if median is None:
         median = r.duration_ms  # BC: engine bez per-iterace měření
     p95 = getattr(r, "p95_ms", None)
-    return {"median_ms": float(median), "p95_ms": (float(p95) if p95 is not None else None)}
+    ram = getattr(r, "ram_peak_bytes", None)
+    return {
+        "median_ms": float(median),
+        "p95_ms": (float(p95) if p95 is not None else None),
+        # E2-1 RAM osa: špička za běh; agreguje se jako max (nejhorší případ)
+        "ram_peak_bytes": (float(ram) if ram is not None else 0.0),
+    }
 
 
 def run_current(suite: str = "all", runs: int = 1) -> MetricMap:
@@ -69,6 +79,7 @@ def run_current(suite: str = "all", runs: int = 1) -> MetricMap:
         metrics = names[name]
         medians: list[float] = []
         p95s: list[float] = []
+        rams: list[float] = []
         for m in metrics:
             med = m.get("median_ms")
             if med is not None:
@@ -76,26 +87,37 @@ def run_current(suite: str = "all", runs: int = 1) -> MetricMap:
             tail = m.get("p95_ms")
             if tail is not None:
                 p95s.append(float(tail))
+            ram = m.get("ram_peak_bytes")
+            if ram:
+                rams.append(float(ram))
         out[name] = {
             "median_ms": percentile(medians, 0.5) if medians else 0.0,
             "p95_ms": percentile(p95s, 0.95) if p95s else None,
+            # E2-1 RAM osa: nejhorší špička z N běhů (konzervativní jako P95)
+            "ram_peak_bytes": max(rams) if rams else 0.0,
         }
     return out
 
 
 def _normalize_entry(name: str, value) -> dict[str, float | None]:
-    """Baseline položka v2 (dict os) nebo v1 (float → jen osa medián)."""
+    """Baseline položka v2/v3 (dict os) nebo v1 (float → jen osa medián).
+
+    E2-1: ``ram_peak_bytes`` je u starších položek volitelné (None = RAM osa
+    se u té položky neporovnává — BC pro baseline v1/v2).
+    """
     if isinstance(value, dict):
         median = value.get("median_ms")
         p95 = value.get("p95_ms")
+        ram = value.get("ram_peak_bytes")
         entry: dict[str, float | None] = {
             "median_ms": float(median) if median is not None else 0.0,
             "p95_ms": float(p95) if p95 is not None else None,
+            "ram_peak_bytes": float(ram) if ram is not None else None,
         }
         return entry
-    # v1: plain float → osa medián (BC migrace; P95 se u těchto položek neporovnává)
+    # v1: plain float → osa medián (BC migrace; P95/RAM se u těchto neporovnávají)
     try:
-        return {"median_ms": float(value), "p95_ms": None}
+        return {"median_ms": float(value), "p95_ms": None, "ram_peak_bytes": None}
     except (TypeError, ValueError) as exc:
         raise TypeError(f"baseline {name}: nelze interpretovat hodnotu {value!r}") from exc
 
@@ -118,7 +140,11 @@ def load_baseline(path: Path) -> MetricMap | None:
 
 
 def save_baseline(path: Path, current: MetricMap) -> None:
-    """Uloží aktuální výsledky jako novou baseline v2 (deterministický formát)."""
+    """Uloží aktuální výsledky jako novou baseline v3 (deterministický formát).
+
+    E2-1: každá položka nese i ``ram_peak_bytes`` (RAM osa brány); starší
+    formáty v1/v2 se čtou zpět BC (chybějící osa = neporovnává se).
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
 
     def _round(v: float | None):
@@ -127,7 +153,11 @@ def save_baseline(path: Path, current: MetricMap) -> None:
     payload = {
         "version": BASELINE_VERSION,
         "results": {
-            k: {"median_ms": _round(m["median_ms"]), "p95_ms": _round(m.get("p95_ms"))}
+            k: {
+                "median_ms": _round(m["median_ms"]),
+                "p95_ms": _round(m.get("p95_ms")),
+                "ram_peak_bytes": m.get("ram_peak_bytes"),  # E2-1 RAM osa (v3)
+            }
             for k, m in sorted(current.items())
         },
     }
@@ -152,27 +182,33 @@ def compare_axis(
 
 
 def filter_noise(
-    warnings, baseline: dict[str, float], min_delta_ms: float = 0.5
+    warnings, baseline_map: dict[str, float], min_delta: float = 0.5
 ):
-    """Odfiltruje falešné pozitivní na sub-ms položkách (CI guard).
+    """Odfiltruje falešné pozitivní pod absolutní šumovou podlahou (CI guard).
 
-    Relativní práh 20 % je na dobách < ~1 ms křehký (5 µs šumu stačí na
-    +20 %). Regrese se počítá jen pokud absolutní rozdíl ≥ ``min_delta_ms``.
-    B6: stejný guard platí pro obě osy (medián i P95) — volá se s mapou
-    příslušné osy; `baseline` = osa, ke které `warnings` patří.
+    Relativní práh 20 % je na malých hodnotách křehké (sub-ms časové osy,
+    sub-KiB RAM drift — stačí 5 µs / 1 KiB šumu na +20 %). Regrese se počítá
+    jen pokud absolutní rozdíl ≥ ``min_delta``; jednotka závisí na ose varování:
+    časové osy (medián/P95) v ms, RAM osa (E2-1) v bytech — volající předává
+    příslušnou šumovou podlahu (--min-delta-ms / --min-delta-ram-bytes).
+
+    Args:
+        warnings: RegressionWarning s atributem `axis` ("median"|"p95"|"ram").
+        baseline_map: normalizovaná osa, ke které `warnings` patří (name → hodnota).
+        min_delta: absolutní minimální delta v jednotkách osy varování.
     """
     kept = []
     for w in warnings:
-        if w.current_ms - baseline.get(w.name, 0.0) >= min_delta_ms:
+        if w.current_ms - baseline_map.get(w.name, 0.0) >= min_delta:
             kept.append(w)
     return kept
 
 
 def _axis_maps(baseline: MetricMap | None, current: MetricMap) -> dict[str, tuple[dict, dict]]:
-    """Rozbalí dual-axis mapy na per-osa (name → ms) pro porovnání.
+    """Rozbalí osy (medián/P95/RAM-E2-1) na per-osa mapy pro porovnání.
 
-    Položka se na ose porovná jen pokud ji mají OBA strany (v1 baseline bez P95
-    → osa p95 u té položky chybí; current-only položky řeší domain API).
+    Položka se na ose porovná jen pokud ji mají OBA strany (v1/v2 baseline bez
+    P95 nebo RAM → osa u té položky chybí; current-only položky řeší domain API).
     """
     per_axis: dict[str, tuple[dict[str, float], dict[str, float]]] = {}
     for axis in ("median", "p95"):
@@ -188,6 +224,19 @@ def _axis_maps(baseline: MetricMap | None, current: MetricMap) -> dict[str, tupl
             if v is not None:
                 cur_map[n] = v
         per_axis[axis] = (base_map, cur_map)
+
+    # E2-1 RAM osa (bytes): 0.0 = workload bez RAM měření → neporovnává se (BC)
+    base_ram: dict[str, float] = {}
+    cur_ram: dict[str, float] = {}
+    for n, m in (baseline or {}).items():
+        v = m.get("ram_peak_bytes")
+        if v and n in current:
+            base_ram[n] = v
+    for n, m in current.items():
+        v = m.get("ram_peak_bytes")
+        if v:
+            cur_ram[n] = v
+    per_axis["ram"] = (base_ram, cur_ram)
     return per_axis
 
 
@@ -207,15 +256,24 @@ def build_report(
         "regressions": [
             {
                 "name": w.name,
-                "axis": w.axis,  # B6: která osa (median|p95) regresi vyvolala
+                "axis": w.axis,  # B6/E2-1: která osa (median|p95|ram) regresi vyvolala
+                # E2-1: explicitní jednotka — časové osy v ms, RAM osa v bytech
+                "unit": "bytes" if w.axis == "ram" else "ms",
                 "baseline_ms": round(w.baseline_ms, 3),
                 "current_ms": round(w.current_ms, 3),
                 "delta_pct": round(w.delta_pct, 2),
             }
             for w in warnings
         ],
-        "results": {k: {"median_ms": _round(m["median_ms"]), "p95_ms": _round(m.get("p95_ms"))}
-                    for k, m in sorted(current.items())},
+        "results": {
+            k: {
+                "median_ms": _round(m["median_ms"]),
+                "p95_ms": _round(m.get("p95_ms")),
+                # E2-1: RAM osa v reportu — slouží i rekonstrukci baseline z CI artifactu
+                "ram_peak_bytes": m.get("ram_peak_bytes"),
+            }
+            for k, m in sorted(current.items())
+        },
     }
 
 
@@ -223,15 +281,28 @@ def main(argv: list[str] | None = None) -> int:
     # F-4 — explicitní log konfigurace: domain warningy (current-only položky,
     # např. core.rust při aktivním Rust core) nesmí záviset na lastResort handleru.
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s: %(message)s")
-    parser = argparse.ArgumentParser(description="CI benchmark job (ETAPA D + B6)")
+    parser = argparse.ArgumentParser(description="CI benchmark job (ETAPA D + B6 + E2-1)")
     parser.add_argument("--baseline", type=Path, default=DEFAULT_BASELINE)
+    parser.add_argument(
+        "--suite",
+        choices=("core", "parsers", "cases", "all"),
+        default="all",
+        help="benchmark suite (default all; E2-1: cases = tři velikosti případů)",
+    )
     parser.add_argument("--threshold", type=float, default=0.20)
     parser.add_argument(
         "--min-delta-ms",
         type=float,
         default=0.5,
         help="absolutní minimum (ms), pod nímž se relativní regresie ignoruje "
-             "(CI guard; platí pro obě osy)",
+             "(CI guard; platí pro časové osy medián i p95)",
+    )
+    parser.add_argument(
+        "--min-delta-ram-bytes",
+        type=float,
+        default=262144.0,
+        help="E2-1: absolutní minimum (bytes), pod nímž se RAM regresie ignoruje "
+             "(šumová podlaha 256 KiB; platí pro RAM osu)",
     )
     parser.add_argument(
         "--update-baseline", action="store_true", help="uložit aktuální běh jako novou baseline"
@@ -249,7 +320,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     try:
-        current = run_current(runs=args.runs)
+        current = run_current(suite=args.suite, runs=args.runs)
     except Exception as exc:  # noqa: BLE001 — CI job musí skončit exit 2
         print(f"ERROR: benchmark engine selhal: {exc}", file=sys.stderr)
         return 2
@@ -262,13 +333,15 @@ def main(argv: list[str] | None = None) -> int:
             print(f"ERROR: baseline nepoužitelná: {exc}", file=sys.stderr)
             return 2
 
-    # B6 dual-axis brána: osa medián + osa P95; dvojí práh (% drift + absolutní minimum)
+    # B6 dual-axis + E2-1 RAM brána: osa medián + P95 (ms) + RAM špička (bytes);
+    # dvojí práh (% drift + absolutní minimum v jednotkách dané osy)
     all_warnings = []
     filtered_out = 0
     if baseline:
         for axis, (base_map, cur_map) in _axis_maps(baseline, current).items():
             raw = compare_axis(axis, base_map, cur_map, args.threshold)
-            kept = filter_noise(raw, base_map, args.min_delta_ms)
+            min_delta = args.min_delta_ram_bytes if axis == "ram" else args.min_delta_ms
+            kept = filter_noise(raw, base_map, min_delta)
             filtered_out += len(raw) - len(kept)
             all_warnings.extend(kept)
 
@@ -296,9 +369,10 @@ def main(argv: list[str] | None = None) -> int:
 
     if all_warnings:
         for w in sorted(all_warnings, key=lambda x: (x.name, x.axis)):
+            unit = "B" if w.axis == "ram" else "ms"  # E2-1: jednotky podle osy
             print(
-                f"REGRESIE[{w.axis}] {w.name}: baseline={w.baseline_ms:.3f}ms "
-                f"current={w.current_ms:.3f}ms (+{w.delta_pct:.1f}%)",
+                f"REGRESIE[{w.axis}] {w.name}: baseline={w.baseline_ms:.3f}{unit} "
+                f"current={w.current_ms:.3f}{unit} (+{w.delta_pct:.1f}%)",
                 file=sys.stderr,
             )
         return 1

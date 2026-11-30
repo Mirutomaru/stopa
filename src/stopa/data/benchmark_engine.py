@@ -1,4 +1,4 @@
-"""STOPA — Benchmark Engine (P0 Core, C6 / E13).
+"""STOPA — Benchmark Engine (P0 Core, C6 / E13 + E2-1).
 
 Deterministické benchmarky na syntetických datech: měří čas zpracování, špičkovou
 RAM (tracemalloc) a počet artefaktů. Výsledky se ukládají do ``meta``
@@ -6,6 +6,10 @@ RAM (tracemalloc) a počet artefaktů. Výsledky se ukládají do ``meta``
 
 Běží offline; každý workload je obalen try/except (defenzivní — jeden selže,
 ostatní běží dál). Čistá logika (model + detekce regresí) je v ``domain/benchmark.py``.
+
+Scénáře: pipeline.core (48 souborů), parser.{id} (sub-ms škála), core.rust (JNI),
+case.{ingest,query}.{small,medium,large} (E2-1 — tři velikosti případů: propustnost
+ingestu při fixním vstupu, paměťová stopa = RAM osa CI brány, latence dotazů FTS5).
 """
 
 from __future__ import annotations
@@ -225,11 +229,154 @@ def _workload_rust_core(workdir: Path) -> BenchmarkResult | None:
     )
 
 
+# ---------------------------------------------------------------------------
+# E2-1 — case workload (3 velikosti případů): propustnost ingestu + RAM stopa
+# + latence dotazů. Deterministické stromy podle velikosti; regrese času při
+# fixním vstupu = regrese propustnosti. Velikosti kalibrované na CI rozpočet
+# (benchmark job zůstává řádově ~minuty): small/medium 3 měření, large 2.
+# ---------------------------------------------------------------------------
+
+CASE_SIZES: dict[str, tuple[int, int]] = {
+    "small": (4, 3),   # n_files, iterations
+    "medium": (12, 3),
+    "large": (36, 2),
+}
+
+_CASE_QUERY_FILES_TERM = "access"             # files_fts — token v názvech souborů
+_CASE_QUERY_ARTIFACTS_TERM = "in-artifact:item"  # artifacts_fts — obsah artefaktů
+_CASE_QUERY_REPEATS = 10
+
+
+def _make_case_tree(root: Path, n_files: int) -> None:
+    """Deterministický access_log strom (n_files × 40 řádků → 1 artefakt/řádek).
+
+    Obsah prochází reálným parserem ``access_log`` (validováno: 4 soubory →
+    160 artefaktů, artifacts_fts plná); názvy ``srv{k}/access.log`` trífí
+    name-based detekci i files_fts token „access".
+    """
+    body_lines = [
+        (
+            f"192.168.{i // 250}.{i % 250} - user{i % 7} "
+            f"[17/Nov/2026:10:{i % 60:02d}:00 +0200] \"GET /api/item-{i} HTTP/1.1\" "
+            f"200 {100 + i} \"http://x.example/ref\" \"UA/{i % 5}\""
+        )
+        for i in range(40)
+    ]
+    body = "\n".join(body_lines) + "\n"
+    for k in range(n_files):
+        d = root / f"srv{k}"
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "access.log").write_text(body, encoding="utf-8")
+
+
+def _build_case_db(db_path: Path, case_id: str, tree: Path) -> int:
+    """Vybuduje případovou DB přes plný pipeline; vrátí počet artefaktů."""
+    from stopa.data.db import CaseDB
+    from stopa.models import Case, EvidenceSource
+    from stopa.pipeline import process_source
+
+    db = CaseDB(db_path)
+    try:
+        db.add_case(Case(id=case_id, name=f"Benchmark {case_id}"))
+        src = EvidenceSource(case_id=case_id, kind="folder", path=str(tree))
+        db.add_source(src)
+        result = process_source(db, src.id, tree, "forensic")
+        return int(result.artifacts_extracted or 0)
+    finally:
+        db.close()
+
+
+def _workload_case_ingest(size_label: str, workdir: Path) -> BenchmarkResult:
+    """E2-1 — propustnost ingestu pro velikost případu ``{size_label}``.
+
+    Plný pipeline na deterministickém stromu dané velikosti; fixní vstup ⇒
+    regrese času = regrese propustnosti (soubory/s). ``ram_peak_bytes`` =
+    paměťová stopa běhu → RAM osa CI brány. Výstupní DB zůstává ve workdiru
+    pro query workload téže velikosti (pořadí v ``run_benchmark`` je pevné:
+    ingest → query).
+    """
+    n_files, iterations = CASE_SIZES[size_label]
+    tree = workdir / f"case_tree_{size_label}"
+    _make_case_tree(tree, n_files)
+
+    def run() -> int:
+        # Čistá DB per iterace → každé měření = ingest do prázdného případu
+        # (bez kumulace FTS přes iterace); finální stav po workloadu = jeden
+        # čistý případ pro query workload téže velikosti.
+        db_path = workdir / f"bench_case_{size_label}.db"
+        if db_path.exists():
+            db_path.unlink()
+        case_id = f"case-bench-{size_label}-{int(time.time() * 1000)}"
+        return _build_case_db(db_path, case_id, tree)
+
+    ms, peak, last_artifacts, samples = _time_and_ram(run, iterations=iterations)
+    return BenchmarkResult(
+        name=f"case.ingest.{size_label}",
+        suite="cases",
+        duration_ms=round(ms, 3),
+        ram_peak_bytes=peak,
+        artifacts=int(last_artifacts or 0),
+        iterations=iterations,
+        median_ms=percentile(samples, 0.5) if samples else None,
+        p95_ms=percentile(samples, 0.95) if samples else None,
+    )
+
+
+def _workload_case_query(size_label: str, workdir: Path) -> BenchmarkResult | None:
+    """E2-1 — latence dotazů pro velikost případu ``{size_label}`` (medián/P95).
+
+    Využívá DB vybudovanou ingest workloadem téže velikosti (fallback = vlastní
+    výstavba). Jedno otevřené spojení, K opakování reálných dotazů: FTS5 nad
+    názvy souborů + FTS5 přes ``in-artifact:`` (obsah artefaktů) — obě cesty
+    škálují s velikostí případu. Pole ``artifacts`` = celkový počet artefaktů
+    v případu (kontext škály).
+    """
+    n_files, _ = CASE_SIZES[size_label]
+    db_path = workdir / f"bench_case_{size_label}.db"
+    tree = workdir / f"case_tree_{size_label}"
+    if not db_path.exists():
+        _make_case_tree(tree, n_files)
+        case_id = f"case-benchq-{size_label}-{int(time.time() * 1000)}"
+        _build_case_db(db_path, case_id, tree)
+
+    from stopa.data.db import CaseDB
+    from stopa.data.file_repository import FileRepository
+
+    db = CaseDB(db_path)
+    try:
+        n_artifacts = int(db.conn.execute("SELECT COUNT(*) FROM artifacts").fetchone()[0])
+        repo = FileRepository(db.conn)
+
+        def query_once() -> int:
+            hits_files = len(repo.search(_CASE_QUERY_FILES_TERM, limit=50))
+            hits_artifacts = len(repo.search(_CASE_QUERY_ARTIFACTS_TERM, limit=50))
+            return hits_files + hits_artifacts
+
+        ms, peak, _, samples = _time_and_ram(query_once, iterations=_CASE_QUERY_REPEATS)
+    finally:
+        db.close()
+
+    if not samples:
+        return None
+    return BenchmarkResult(
+        name=f"case.query.{size_label}",
+        suite="cases",
+        duration_ms=round(ms, 3),
+        ram_peak_bytes=peak,
+        artifacts=n_artifacts,
+        iterations=_CASE_QUERY_REPEATS,
+        median_ms=percentile(samples, 0.5) if samples else None,
+        p95_ms=percentile(samples, 0.95) if samples else None,
+    )
+
+
 def run_benchmark(suite: str = "core", workdir: Path | None = None) -> list[BenchmarkResult]:
-    """Spustí benchmark suite (``core`` | ``parsers`` | ``all``).
+    """Spustí benchmark suite (``core`` | ``parsers`` | ``cases`` | ``all``).
 
     Args:
-        suite: core (pipeline ingest+extrakce), parsers (per-parser extraktory), all.
+        suite: core (pipeline ingest+extrakce), parsers (per-parser extraktory),
+            cases (E2-1 — tři velikosti případů: ingest + dotazy, v pořadí
+            ingest → query pro každou velikost), all.
         workdir: dočasný adresář (default: tempfile).
 
     Returns:
@@ -253,6 +400,14 @@ def run_benchmark(suite: str = "core", workdir: Path | None = None) -> list[Benc
                 r = _workload_parser(pid, wd)
                 if r is not None:
                     results.append(r)
+        if suite in ("cases", "all"):  # E2-1 — pevné pořadí ingest → query
+            # (query reálně potřebuje DB z ingestu téže velikosti)
+            for size_label in ("small", "medium", "large"):
+                r = _workload_case_ingest(size_label, wd)
+                results.append(r)
+                q = _workload_case_query(size_label, wd)
+                if q is not None:
+                    results.append(q)
     finally:
         # dočasný adresář uklidíme (jen pokud jsme ho vytvořili my)
         if workdir is None:

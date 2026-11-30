@@ -312,8 +312,10 @@ jobs:
           fi
           echo "OK: commitnutá SPA odpovídá čerstvému buildu"
 
-  # ETAPA D vlna 1 (STP-043): benchmark proti baseline — fail na regresi >20 %
-  # a ≥0.5 ms absolutního rozdílu (CI noise guard pro sub-ms položky).
+  # ETAPA D vlna 1 (STP-043) + B6 dual-axis + E2-1 RAM osa: benchmark proti
+  # baseline — fail na regresi >20 % a ≥ šumové podlaze (časové osy 0.5 ms,
+  # RAM osa 256 KiB) na osách medián / P95 / ram_peak_bytes (baseline v3;
+  # starší v1/v2 se čtou BC — chybějící osa u položky se neporovnává).
   benchmark:
     name: Benchmark (regrese výkonu)
     needs: [lint, test]

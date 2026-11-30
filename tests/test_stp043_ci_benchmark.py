@@ -21,8 +21,15 @@ sys.path.insert(0, str(SCRIPTS))  # scripts/ není Python package
 import ci_benchmark as cb
 
 
-def _m(median_ms: float, p95_ms: float | None) -> dict[str, float | None]:
-    return {"median_ms": median_ms, "p95_ms": p95_ms}
+def _m(
+    median_ms: float, p95_ms: float | None, ram_peak_bytes: float | None = None
+) -> dict[str, float | None]:
+    """Tříosá položka (E2-1): medián + P95 + RAM špička (RAM volitelné)."""
+    return {
+        "median_ms": median_ms,
+        "p95_ms": p95_ms,
+        "ram_peak_bytes": ram_peak_bytes,  # E2-1: None = osa se neporovnává (BC v1/v2)
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -35,13 +42,20 @@ def test_load_baseline_missing_returns_none(tmp_path):
 
 
 def test_load_baseline_v2_valid(tmp_path):
+    """BC: baseline v2 (bez ram_peak_bytes) se čte; RAM osa u těch položek = None."""
     p = tmp_path / "b.json"
     payload = {
         "version": 2,
-        "results": {"a.x": _m(0.5, 0.54), "b.y": _m(1.25, None)},
+        "results": {
+            "a.x": {"median_ms": 0.5, "p95_ms": 0.54},
+            "b.y": {"median_ms": 1.25, "p95_ms": None},
+        },
     }
     p.write_text(json.dumps(payload))
-    assert cb.load_baseline(p) == {"a.x": _m(0.5, 0.54), "b.y": _m(1.25, None)}
+    assert cb.load_baseline(p) == {
+        "a.x": _m(0.5, 0.54),  # ram_peak_bytes=None — v2 položka bez RAM osy
+        "b.y": _m(1.25, None),
+    }
 
 
 def test_load_baseline_v1_legacy_flat_floats(tmp_path):
@@ -61,10 +75,10 @@ def test_load_baseline_corrupt_raises(tmp_path):
         cb.load_baseline(p)
 
 
-def test_save_baseline_v2_roundtrip_and_determinism(tmp_path):
+def test_save_baseline_v3_roundtrip_and_determinism(tmp_path):
     cur = {
-        "z.last": _m(1.234567, 1.39087),
-        "a.first": _m(0.0004, None),
+        "z.last": _m(1.234567, 1.39087, 123456),  # E2-1: s RAM osou (bytes)
+        "a.first": _m(0.0004, None),  # RAM bez měření → null ve souboru (BC)
     }
     p = tmp_path / "b.json"
     cb.save_baseline(p, cur)
@@ -72,9 +86,17 @@ def test_save_baseline_v2_roundtrip_and_determinism(tmp_path):
     # deterministický formát: seřazené klíče + zaokrouhlení na 3 desetinná místa
     assert '"a.first"' in text and text.index('"a.first"') < text.index('"z.last"')
     data = json.loads(text)
-    assert data["version"] == cb.BASELINE_VERSION == 2
-    assert data["results"]["a.first"] == {"median_ms": 0.0, "p95_ms": None}
-    assert data["results"]["z.last"] == {"median_ms": 1.235, "p95_ms": 1.391}
+    assert data["version"] == cb.BASELINE_VERSION == 3  # E2-1: osa medián + P95 + RAM
+    assert data["results"]["a.first"] == {
+        "median_ms": 0.0,
+        "p95_ms": None,
+        "ram_peak_bytes": None,
+    }
+    assert data["results"]["z.last"] == {
+        "median_ms": 1.235,
+        "p95_ms": 1.391,
+        "ram_peak_bytes": 123456,
+    }
     # roundtrip přes load_baseline
     loaded = cb.load_baseline(p)
     assert set(loaded) == {"z.last", "a.first"}
@@ -136,7 +158,7 @@ def test_filter_noise_drops_sub_ms_false_positive():
     baseline = {"sub.ms": 0.022}
     warnings = cb.compare_axis("median", {"sub.ms": 0.022}, {"sub.ms": 0.027})
     assert len(warnings) == 1
-    kept = cb.filter_noise(warnings, baseline, min_delta_ms=0.5)
+    kept = cb.filter_noise(warnings, baseline, min_delta=0.5)
     assert kept == []
 
 
@@ -145,7 +167,7 @@ def test_filter_noise_drops_sub_ms_p95_spike():
     base_map = {"sub.ms": 0.3}
     warnings = cb.compare_axis("p95", base_map, {"sub.ms": 0.42})  # +40 %, delta 120 µs
     assert len(warnings) == 1 and warnings[0].axis == "p95"
-    kept = cb.filter_noise(warnings, base_map, min_delta_ms=0.5)
+    kept = cb.filter_noise(warnings, base_map, min_delta=0.5)
     assert kept == []
 
 
@@ -168,7 +190,13 @@ def test_build_report_structure_dual_axis():
     assert report["baseline_present"] is False
     assert report["results_count"] == 1
     assert report["regressions"][0]["axis"] == "p95"
-    assert report["results"]["a"] == {"median_ms": 1.0, "p95_ms": 1.1}
+    # E2-1: explicitní jednotka osy v reportu (časové osy → ms)
+    assert report["regressions"][0]["unit"] == "ms"
+    assert report["results"]["a"] == {
+        "median_ms": 1.0,
+        "p95_ms": 1.1,
+        "ram_peak_bytes": None,  # E2-1: RAM osa v reportu (tady bez měření)
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -183,8 +211,12 @@ FAKE_CURRENT = {
 
 @pytest.fixture
 def fake_engine(monkeypatch):
-    # P2 B: main() volá run_current(runs=...) — fake musí odpovídat signatuře
-    monkeypatch.setattr(cb, "run_current", lambda runs=1: dict(FAKE_CURRENT))
+    """Nahradí run_current deterministickou mapou — engine v main() testech nesmí běžet."""
+
+    def _fake(suite="all", runs=1):  # E2-1: signature run_current(suite, runs)
+        return dict(FAKE_CURRENT)
+
+    monkeypatch.setattr(cb, "run_current", _fake)
 
 
 def test_main_ok_with_baseline(fake_engine, tmp_path):
@@ -245,12 +277,12 @@ def test_main_v1_legacy_baseline_only_median_compared(fake_engine, tmp_path):
     assert rc == 0  # hodnoty shodné → bez regresí; osa p95 ticho (žádný crash)
 
 
-def test_main_update_baseline_writes_v2(fake_engine, tmp_path):
+def test_main_update_baseline_writes_v3(fake_engine, tmp_path):
     baseline = tmp_path / "new.json"
     rc = cb.main(["--baseline", str(baseline), "--update-baseline"])
     assert rc == 0
     data = json.loads(baseline.read_text(encoding="utf-8"))
-    assert data["version"] == 2
+    assert data["version"] == 3  # E2-1: v3 = osa medián + P95 + RAM špička
     loaded = cb.load_baseline(baseline)
     assert set(loaded) == set(FAKE_CURRENT)
     assert loaded["parser.x"]["p95_ms"] is not None
@@ -262,4 +294,5 @@ def test_main_output_artifact(fake_engine, tmp_path):
     assert rc == 0
     data = json.loads(out.read_text(encoding="utf-8"))
     assert data["results_count"] == len(FAKE_CURRENT)
-    assert set(data["results"]["pipeline.y"]) == {"median_ms", "p95_ms"}
+    # E2-1: report nese i RAM osu (bytes) — slouží rekonstrukci baseline z artifactu
+    assert set(data["results"]["pipeline.y"]) == {"median_ms", "p95_ms", "ram_peak_bytes"}
