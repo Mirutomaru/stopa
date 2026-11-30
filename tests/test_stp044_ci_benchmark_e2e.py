@@ -72,6 +72,10 @@ class TestCiBenchmarkE2E:
         tolerantnější práh (50 %); citlivost na defaultním 20 % prokazuje
         deterministicky test_artificial_regression_fails níže (+100 %).
 
+        E2-1 fix: cross-run agregace P95 osy je rovněž MEDIÁN per-běh P95 (ne
+        percentile(0.95) ≈ nejhorší běh) — jeden špatný běh už nedominuje bráně
+        (CI flake +55 % parser.email_mbox, run 46508565997).
+
         E2-1 scoping: mechanika agregace nezávisí na složení suite → parsers.
         """
         baseline = tmp_path / "baseline.json"

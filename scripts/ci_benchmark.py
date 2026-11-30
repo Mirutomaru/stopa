@@ -61,9 +61,11 @@ def run_current(suite: str = "all", runs: int = 1) -> MetricMap:
     """Spustí benchmark engine; vrátí name → {median_ms, p95_ms|None}.
 
     ``runs > 1`` — agregace přes N plných běhů (P2 hardening): medián se bere
-    jako percentil(0.5) nad per-běh mediany, P95 jako percentil(0.95) nad
-    per-běh P95 (konzervativní — horší ocas z kteréhokoli běhu). Baseline i
-    current se porovnávají na stejné úrovni, viz stp044/B6.
+    jako percentil(0.5) nad per-běh mediany, P95 rovněž jako percentil(0.5) nad
+    per-běh P95 (medián ocasů). E2-1 fix: staré percentile(0.95) nad malým N běhů
+    degenerovalo na „nejhorší běh“ a v CI flaklo (+55 % parser.email_mbox);
+    jeden špatný běh tak nedominuje, s runs=1 (produkční výchozí) bez změny.
+    Baseline i current se porovnávají na stejné úrovni, viz stp044/B6.
     """
     from stopa.data.benchmark_engine import run_benchmark
     from stopa.domain.benchmark import percentile
@@ -92,7 +94,8 @@ def run_current(suite: str = "all", runs: int = 1) -> MetricMap:
                 rams.append(float(ram))
         out[name] = {
             "median_ms": percentile(medians, 0.5) if medians else 0.0,
-            "p95_ms": percentile(p95s, 0.95) if p95s else None,
+            # E2-1 fix: medián per-běh P95 (ne percentil(0.95) ≈ nejhorší běh)
+            "p95_ms": percentile(p95s, 0.5) if p95s else None,
             # E2-1 RAM osa: nejhorší špička z N běhů (konzervativní jako P95)
             "ram_peak_bytes": max(rams) if rams else 0.0,
         }

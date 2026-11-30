@@ -296,3 +296,30 @@ def test_main_output_artifact(fake_engine, tmp_path):
     assert data["results_count"] == len(FAKE_CURRENT)
     # E2-1: report nese i RAM osu (bytes) — slouží rekonstrukci baseline z artifactu
     assert set(data["results"]["pipeline.y"]) == {"median_ms", "p95_ms", "ram_peak_bytes"}
+
+
+def test_run_current_multi_run_aggregation_median_not_worst(monkeypatch):
+    """E2-1 flake fix: multi-run agregace P95 osy = MEDIÁN per-běh P95.
+
+    Staré percentile(0.95) nad 3 běhy degenerovalo na „nejhorší běh“ a v CI
+    flaklo (+55 % parser.email_mbox): jeden špatný běh dominoval bráně. Medián
+    je vůči jednomu outlieru stabilní; RAM osa zůstává max (konzervativní).
+    """
+    from stopa.data import benchmark_engine as eng
+    from stopa.domain.benchmark import BenchmarkResult
+
+    def _run(med: float, p95: float, ram: int) -> list[BenchmarkResult]:
+        return [BenchmarkResult(
+            name="parser.x", suite="parsers", duration_ms=med,
+            ram_peak_bytes=ram, artifacts=1, iterations=3,
+            median_ms=med, p95_ms=p95,
+        )]
+
+    calls = iter([_run(1.00, 1.50, 1000), _run(1.35, 2.346, 2600), _run(1.05, 1.60, 1100)])
+    monkeypatch.setattr(eng, "run_benchmark", lambda suite="all": next(calls))
+
+    out = cb.run_current(suite="parsers", runs=3)
+    assert out["parser.x"]["median_ms"] == pytest.approx(1.05)  # medián [1.00, 1.05, 1.35]
+    # staré percentile(0.95) dalo ≈2.271; max běhu 2.346 — fix musí dát 1.60
+    assert out["parser.x"]["p95_ms"] == pytest.approx(1.60)
+    assert out["parser.x"]["ram_peak_bytes"] == 2600  # RAM = max (bez změny)
