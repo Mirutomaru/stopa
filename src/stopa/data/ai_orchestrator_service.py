@@ -29,6 +29,7 @@ from stopa.domain.ai_orchestrator import (
     build_role_registry,
     extract_citation_ids,
     fingerprint_messages,
+    strict_grounding_errors,
     validate_citation_ids,
     validate_role_output,
 )
@@ -107,6 +108,7 @@ def run_role_on_case(
     *,
     client: ChatClient | None = None,
     budget_limit: int = 20_000,
+    strict_grounding: bool = True,
 ) -> tuple[OrchestratedCall, list[str]]:
     """Spustí AI roli nad důkazy case DB; audit jde do ``db.log_operation``.
 
@@ -117,6 +119,9 @@ def run_role_on_case(
 
     Vrací ``(call, used_artifact_ids)`` — auditní záznamy nesmí ztratit
     kontext, který důkaz byl modelu podán.
+
+    E1-1 — ``strict_grounding=True`` (výchozí, fail-closed): neznámá citace
+    se nepublikuje jako fakt (payload=None); BC opt-out = False.
     """
     roles = build_role_registry()
     if role_id not in roles:  # doménová ValueError (stejná jako v call_role)
@@ -174,6 +179,7 @@ def call_role(
     sleep_fn: Callable[[float], None] = time.sleep,
     audit_sink: Callable[[str, dict[str, Any]], None] | None = None,
     valid_artifact_ids: Sequence[str] | None = None,
+    strict_grounding: bool = True,
 ) -> OrchestratedCall:
     """Vyvolá AI roli s retry+backoff+jitter, token budgetem a validací výstupu.
 
@@ -185,6 +191,10 @@ def call_role(
         ``valid_artifact_ids`` (grounding; role z ``ROLE_REQUIRES_CITATION``
         bez validní citace → ``payload=None``, ``grounded=False``),
       * audit nese reprodukovatelnou identitu: model, teplotu a SHA-256 promptu.
+
+    E1-1 — striktní groundování (``strict_grounding=True``, výchozí): i neznámá
+    citace (= halucinovaná opora) → ``payload=None`` + auditní pole
+    ``grounding_errors``; relaxovaný režim jen zaznamenává do auditu.
     """
     roles = build_role_registry()
     if role_id not in roles:  # doménová ValueError, ne orchestrátorová
@@ -245,6 +255,7 @@ def call_role(
     grounded: bool | None = None
     valid_citations: list[str] = []
     unknown_citations: list[str] = []
+    grounding_errors: tuple[str, ...] = ()
     if valid_artifact_ids is not None:
         valid_citations, unknown_citations = validate_citation_ids(
             cited, set(valid_artifact_ids)
@@ -252,6 +263,11 @@ def call_role(
         grounded = True
         if role_id in ROLE_REQUIRES_CITATION and not valid_citations:
             payload = None  # povinná citace chybí → QA signál jako u nesplněného schématu
+            grounded = False
+        grounding_errors = strict_grounding_errors(unknown_citations, strict=strict_grounding)
+        # E1-1 — neznámá citace = halucinovaná opora → výstup se nepublikuje (fail-closed)
+        if grounding_errors and payload is not None:
+            payload = None
             grounded = False
     else:
         valid_citations = cited  # bez DB kontextu se neověřuje, jen zaznamenává
@@ -264,6 +280,7 @@ def call_role(
                                     "prompt_sha256": prompt_sha256,
                                     "citations": valid_citations,
                                     "unknown_citations": unknown_citations,
+                                    "grounding_errors": list(grounding_errors),  # E1-1
                                     "grounded": grounded})
     return OrchestratedCall(role_id=role_id, text=text, payload=payload,
                             tokens_out=tokens_out, attempts=attempts,

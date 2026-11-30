@@ -141,6 +141,20 @@ def validate_citation_ids(cited: Sequence[str], valid_ids: set[str]) -> tuple[li
     return valid, unknown
 
 
+def strict_grounding_errors(unknown_citations: Sequence[str], *, strict: bool = True) -> tuple[str, ...]:
+    """Evoluce E1-1 — chyby striktního groundování (neznámá citace = halucinovaná opora).
+
+    Citace ``[art:<id>]`` na artefakt, který v datech případu neexistuje, je
+    nepodloženým tvrzením modelu. V ``strict`` režimu (výchozí; fail-closed) se
+    výstup nepublikuje jako fakt — service ho promítne do ``payload=None`` a CLI
+    vrátí exit 2. V relaxovaném režimu (BC opt-out / interaktivní prozkoumávání)
+    se chyby jen zaznamenávají do auditu.
+    """
+    if not strict:
+        return ()
+    return tuple(f"neznámá citace [art:{c}] v datech případu" for c in unknown_citations)
+
+
 def fingerprint_messages(messages: list[dict[str, str]]) -> str:
     """B8 — deterministický SHA-256 promptu (role+content), auditovatelná identita.
 

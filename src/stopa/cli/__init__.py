@@ -485,6 +485,9 @@ def build_parser() -> argparse.ArgumentParser:
     ai_p.add_argument("--artifact", action="append", metavar="ID",
                       help=t("cli.h.111"))
     _add_json_flag(ai_p)
+    # E1-1 — BC opt-out ze striktního groundování citací (fail-closed výchozí)
+    ai_p.add_argument("--allow-unknown-citations", action="store_true",
+                      help=t("cli.h.361"))
     ai_p.set_defaults(func=cmd_ai_run)
 
     # P4-5 — AI eval gate (offline zlatá suita rolí; nevyžaduje case DB ani LM Studio)

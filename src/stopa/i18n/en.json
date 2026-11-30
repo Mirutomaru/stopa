@@ -363,5 +363,6 @@
   "cli.h.357": "JSON map difference id to status/reason (section 5 verdicts)",
   "cli.h.358": "declared run id recorded in the report (section 4 determinism)",
   "cli.h.359": "raw input file (pilot auto-mode §7): runs the STOPA extractor and reference reader from the manifest; requires --manifest",
-  "cli.h.360": "reference JSON manifest for auto-mode: queries, join keys, reference tool ID and (optionally) SHA-256 input pin"
+  "cli.h.360": "reference JSON manifest for auto-mode: queries, join keys, reference tool ID and (optionally) SHA-256 input pin",
+  "cli.h.361": "allow unknown citations [art:<id>] without failing the run (strict fail-closed by default)"
 }

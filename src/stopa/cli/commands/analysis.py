@@ -61,17 +61,22 @@ def cmd_ai_run(args: argparse.Namespace) -> int:
     Důkaz = explicitní ``--artifact`` ID, nebo implicitně poslední 5 artefaktů.
     Auditní záznamy ``ai_role_call`` jdou do case audit_log (+ WS push F4.2).
     Exit: 0 = validovaný strukturovaný výstup; 2 = volání OK, ale výstup
-    nesplnil schema role (payload=None — QA signál); 1 = chyba (role/artefakt/
-    nedostupný klient/překročený budget).
+    nesplnil schema role (payload=None — QA signál) nebo neznámá citace
+    [art:<id>] (E1-1 striktní groundování, fail-closed); 1 = chyba
+    (role/artefakt/nedostupný klient/překročený budget).
+
+    E1-1 — BC opt-out ze striktního groundování: ``--allow-unknown-citations``.
     """
     json_mode = getattr(args, "json", False)
+    strict_grounding = not getattr(args, "allow_unknown_citations", False)  # E1-1
 
     from stopa.data.ai_orchestrator_service import AiOrchestrationError, run_role_on_case
 
     db = _open_db(args.case_id)
     try:
         call, used_ids = run_role_on_case(
-            db, args.role, question=args.question or "", artifact_ids=args.artifact
+            db, args.role, question=args.question or "", artifact_ids=args.artifact,
+            strict_grounding=strict_grounding,
         )
     except (ValueError, AiOrchestrationError) as e:  # CLI hrana — obojí semantické chyby
         if json_mode:
@@ -90,6 +95,8 @@ def cmd_ai_run(args: argparse.Namespace) -> int:
         "tokens_out": call.tokens_out,
         "attempts": call.attempts,
         "evidence": used_ids,
+        "grounded": call.grounded,  # E1-1 — True/False/None (bez DB kontextu)
+        "unknown_citations": list(call.unknown_citations),  # E1-1
     }
     if json_mode:
         print(json.dumps(result, ensure_ascii=False))
@@ -99,7 +106,12 @@ def cmd_ai_run(args: argparse.Namespace) -> int:
         if call.payload is not None:
             print(json.dumps(call.payload, ensure_ascii=False, indent=2))
         else:
-            print("Výstup nesplnil schema role (payload=None) — QA signál:")
+            if call.unknown_citations and strict_grounding:  # E1-1 — jasná chyba, ne „tichozelená“
+                print("E1-1 — neznámé citace (halucinovaná opora) → výstup se nepublikuje:")
+                for cid in call.unknown_citations:
+                    print(f"  [art:{cid}]")
+            else:
+                print("Výstup nesplnil schema role (payload=None) — QA signál:")
             print(f"  {call.text[:400]}")
     return 0 if call.payload is not None else 2
 

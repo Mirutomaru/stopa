@@ -218,13 +218,45 @@ class TestCallRoleGrounding:
         assert call.grounded is None and call.citations == ("zz",) and call.unknown_citations == ()
 
     def test_mixed_citations_valid_and_unknown(self):
+        """E1-1 — výchozí striktní režim: halucinovaná citace = fail-closed."""
         resp = _hyp({"statement": "x [art:a-1]", "confidence": 0.5, "citations": ["a-1", "ghost"]})
         client = FakeClient([resp])
 
         call = call_role("hypothesis", "", EV, client=client, valid_artifact_ids=["a-1"])
 
-        assert call.grounded is True
+        assert call.grounded is False and call.payload is None  # výstup se nepublikuje
         assert call.citations == ("a-1",) and call.unknown_citations == ("ghost",)
+
+    def test_mixed_citations_relaxed_bc_opt_out(self):
+        """E1-1 — BC opt-out: neznámá citace se jen zaznamená (starší B8 chování)."""
+        resp = _hyp({"statement": "x [art:a-1]", "confidence": 0.5, "citations": ["a-1", "ghost"]})
+        client = FakeClient([resp])
+
+        call = call_role("hypothesis", "", EV, client=client, valid_artifact_ids=["a-1"],
+                         strict_grounding=False)
+
+        assert call.grounded is True and call.payload is not None
+        assert call.citations == ("a-1",) and call.unknown_citations == ("ghost",)
+
+    def test_unknown_citation_non_required_role_strict_fails(self):
+        """E1-1 — i role bez povinné citace nesmí publikovat halucinovanou oporu."""
+        resp = json.dumps({"verdict": "ok [art:ghost]", "issues": []})  # qa role
+        client = FakeClient([resp])
+
+        call = call_role("qa", "", EV, client=client, valid_artifact_ids=["a-1"])
+
+        assert call.grounded is False and call.payload is None
+        assert call.unknown_citations == ("ghost",)
+
+    def test_unknown_citation_non_required_role_relaxed_passes(self):
+        """E1-1 — BC opt-out u role bez povinné citace (starší chování)."""
+        resp = json.dumps({"verdict": "ok [art:ghost]", "issues": []})  # qa role
+        client = FakeClient([resp])
+
+        call = call_role("qa", "", EV, client=client, valid_artifact_ids=["a-1"],
+                         strict_grounding=False)
+
+        assert call.grounded is True and call.payload is not None
 
     def test_evidence_role_structured_reference_not_penalized(self):
         """Evidence role odkazuje přes findings[].artifact_id — bez [art:] tokenu."""
@@ -258,6 +290,34 @@ class TestAuditIdentity:
         assert p["prompt_sha256"] == fingerprint_messages(build_role_messages("hypothesis", "Q", EV))
         assert p["citations"] == ["a-1"] and p["unknown_citations"] == []
         assert p["grounded"] is True
+        assert p["grounding_errors"] == []  # E1-1 — pole vždy přítomno
+
+    def test_strict_unknown_citation_audit_grounding_errors(self):
+        """E1-1 — striktní selhání zapisuje důvod do auditu (nejen unknown list)."""
+        resp = _hyp({"statement": "x", "confidence": 0.5, "citations": ["ghost"]})
+        client = FakeClient([resp])
+        audits: list[tuple[str, dict[str, Any]]] = []
+
+        call = call_role("hypothesis", "", EV, client=client, valid_artifact_ids=["a-1"],
+                         audit_sink=lambda a, p: audits.append((a, p)))
+
+        assert call.payload is None and len(audits) == 1
+        p = audits[0][1]
+        assert p["ok"] is True and p["grounded"] is False
+        assert p["unknown_citations"] == ["ghost"]
+        assert p["grounding_errors"] == ["neznámá citace [art:ghost] v datech případu"]
+
+    def test_relaxed_unknown_citation_audit_no_grounding_errors(self):
+        """E1-1 — relaxovaný režim: chyby se nezaznamenávají (BC opt-out)."""
+        resp = _hyp({"statement": "x", "confidence": 0.5, "citations": ["ghost"]})
+        client = FakeClient([resp])
+        audits: list[tuple[str, dict[str, Any]]] = []
+
+        call_role("hypothesis", "", EV, client=client, valid_artifact_ids=["a-1"],
+                  strict_grounding=False, audit_sink=lambda a, p: audits.append((a, p)))
+
+        assert len(audits) == 1
+        assert audits[0][1]["grounding_errors"] == []
 
     def test_role_temperature_forwarded_to_client(self):
         resp = _hyp({"statement": "x", "confidence": 0.5, "citations": []})
