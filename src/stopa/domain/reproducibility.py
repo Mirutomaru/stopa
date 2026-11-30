@@ -12,11 +12,12 @@ replaye (``replay_extract``) v pipeline.py — stejný vzor jako C2/C4.
 from __future__ import annotations
 
 import platform
-import sqlite3
 import sys
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+
+from stopa.core.env_probe import sqlite_version as _sqlite_version  # H2 — most v core/
 
 
 def new_operation_id() -> str:
@@ -95,7 +96,7 @@ def env_snapshot() -> dict:
     return {
         "python": sys.version.split()[0],
         "platform": platform.platform(),
-        "sqlite": sqlite3.sqlite_version,
+        "sqlite": _sqlite_version() or "unknown",  # verze přes core/env_probe, ne engine
     }
 
 

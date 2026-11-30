@@ -10,6 +10,9 @@ B. **Shim identity pin**: ``stopa.data.rust_core is stopa.core.rust_core`` a
 C. **Behavior pin fallback cest přes core**: Rust facade nedostupná → domain
    ``carve()``/``hash_file()`` běží referenční Python cestou s platným výstupem;
    report sekce 11 degraduje bez výjimky.
+D. **AST guard: žádné přímé file/DB I/O v domain** (krok 1 čistoty, rozšíření
+   H2): ``open(``, ``X.open(``, ``import sqlite3`` a pathlib read/write metody —
+   s dokumentovaným allowlistem známých mostů (pinuje stav, brzdi nové vazby).
 
 Offline a deterministické (monkeypatch, bez sítě).
 """
@@ -199,6 +202,96 @@ def test_report_section11_uses_core_path(monkeypatch) -> None:
     html_doc = build_html(_minimal_report_data())
     assert calls == ["called"], "report musí volat collect_diagnostics"
     assert isinstance(html_doc, str) and len(html_doc) > 100
+
+
+# ── D. AST guard: žádné přímé file/DB I/O v domain (krok 1 / H2 rozšíření) ───
+
+
+#: Známé I/O mosty v domain/ (navazující refaktoring) — allowlist je součástí
+#: pinu: každý záznam musí mít odůvodnění a modul skutečně existovat.
+_IO_ALLOWLIST: dict[str, str] = {
+    "carving.py": "Rust bridge fallback — čtení souboru, když stopa.core není dostupné",
+    "hashing.py": "hash_file referenční implementace (Rust bridge fallback)",
+    "fde.py": "FDE image processing — streaming po diskovém obrazu",
+    "fde_bitlocker.py": "FDE image processing — keyfile/sektorové I/O",
+    "fde_fbe.py": "FDE image processing — sektorové I/O",
+    "fde_luks.py": "FDE image processing — mapování + keyfile I/O",
+    "temp_images.py": "mkstemp/os.fdopen utility pro dočasné obrazy (most by design)",
+    "file_meta.py": "zip/PIL čtení z paměťových bufferů (BytesIO), ne přímý disk",
+    # crypto podbalíček — bundlované datové registry s injektovatelnou cestou:
+    "bridges.py": "bundlovaný registr bridges — JSON load, cesta je parametr (default)",
+    "defi.py": "bundlovaný registr DeFi protokolů — JSON load, cesta je parametr (default)",
+    "nft.py": "bundlovaný registr NFT sbírek — JSON load, cesta je parametr (default)",
+    "risk_scoring.py": "bundlované seznamy OFAC/EU — JSON load, cesty jsou parametry (default)",
+    "seeds.py": "BIP39 wordlist (2048 slov) — bundlovaný datový soubor",
+    "onchain_api.py": "TX cache persistence (read + atomický write) — kandidát na service layer",
+}
+
+
+def _io_violations(tree: ast.AST) -> list[tuple[int, str]]:
+    """Lokace přímého file/DB I/O (řádek, popis): open(, X.open(, sqlite3, pathlib."""
+
+    def _pathlib_io(node: ast.Call) -> bool:
+        # .read_bytes/.write_bytes/.read_text/.write_text na libovolném receiveru —
+        # pathlib file I/O (chytil i self.path.read_text(…), ne jen Name receiver)
+        return (isinstance(node.func, ast.Attribute)
+                and node.func.attr in ("read_bytes", "write_bytes",
+                                       "read_text", "write_text"))
+
+    hits: list[tuple[int, str]] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name == "sqlite3" or alias.name.startswith("sqlite3."):
+                    hits.append((node.lineno, f"import {alias.name}"))
+        elif isinstance(node, ast.ImportFrom) and node.module == "sqlite3":
+            hits.append((node.lineno, "from sqlite3 import …"))
+        elif isinstance(node, ast.Call):
+            f = node.func
+            if isinstance(f, ast.Name) and f.id == "open":
+                hits.append((node.lineno, "open(…) — přímé file I/O (builtin)"))
+            elif (isinstance(f, ast.Attribute) and f.attr == "open"
+                  and isinstance(f.value, ast.Name)):
+                hits.append((node.lineno, f"{f.value.id}.open(…)"))
+            elif _pathlib_io(node):
+                attr = node.func.attr  # type: ignore[union-attr]
+                hits.append((node.lineno, f".{attr}(…) — pathlib file I/O"))
+    return hits
+
+
+def test_domain_has_no_direct_file_db_io() -> None:
+    """Domain moduly nedělají přímé file/DB I/O (krok 1) — mimo dokumentované mosty."""
+    violations: list[str] = []
+    for py in sorted(DOMAIN_DIR.rglob("*.py")):
+        if py.name in _IO_ALLOWLIST:
+            continue  # známý most s odůvodněním v allowlistu
+        tree = ast.parse(py.read_text(encoding="utf-8"))
+        for lineno, what in _io_violations(tree):
+            violations.append(f"{py.relative_to(SRC)}:{lineno}: {what}")
+    assert not violations, "přímé file/DB I/O v domain:\n" + "\n".join(violations)
+
+
+def test_io_allowlist_is_pinned() -> None:
+    """Allowlist neobsahuje staré položky (každý modul existuje)."""
+    names = {p.name for p in DOMAIN_DIR.rglob("*.py")}
+    stale = set(_IO_ALLOWLIST) - names
+    assert not stale, f"staré allowlist položky: {sorted(stale)}"
+
+
+def test_io_guard_catches_synthetic_violations() -> None:
+    """Mutace check: všechny formy přímého I/O musí být chyceny."""
+
+    def hits(code: str) -> list[tuple[int, str]]:
+        return _io_violations(ast.parse(code))
+
+    assert hits("open('x', 'rb')\n") != []
+    assert hits("from PIL import Image\nImage.open(p)\n") != []
+    assert hits("import sqlite3\nsqlite3.connect(':memory:')\n") != []
+    assert hits("from sqlite3 import connect\nconnect()\n") != []
+    assert hits("p.read_bytes()\n") != []
+    assert hits("q.write_text('x')\n") != []
+    # čistý modul — bez I/O:
+    assert hits("import math\nX = math.pi\n") == []
 
 
 if __name__ == "__main__":  # pragma: no cover — rychlý sanity launch

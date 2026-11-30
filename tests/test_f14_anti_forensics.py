@@ -4,7 +4,8 @@ Pokrývá:
   * domain ``anti_forensics`` — timestomping (future mtime, nemožný pořad,
     bulk touch), log clearing (EVTX 1102 + mezery v record numbers),
     USN truncation (hustota + delete podíl), hidden partitions (MBR),
-    LSB steganografie (PIL lazy), tool signatures, image integrity.
+    LSB steganografie (pixely předkládá vrstva cli/pipeline — krok 1 čistoty),
+    tool signatures, image integrity.
   * CLI E2E — seedované artefakty v case DB → ``antiforensics-scan`` →
     artefakty ``antiforensics/<check>`` + timeline alerty; idempotentní
     re-run (STOPA_DB_DIR, offline).
@@ -184,22 +185,77 @@ def noisy_png(tmp_path: Path):
     return p
 
 
+def _pixels(p: Path) -> bytes:
+    """Testovací harness — načte 64×64 šedé pixely (co dělá CLI vrstva)."""
+    from PIL import Image
+
+    with Image.open(p) as img:
+        return bytes(img.convert("L").resize((64, 64)).tobytes())
+
+
 class TestLsbStego:
     @pytest.mark.skipif(not HAS_PIL, reason="volitelné extra [meta] (Pillow) chybí")
     def test_flat_odd_png_flagged(self, flat_odd_png):
-        hits = af.detect_lsb_steganography(str(flat_odd_png))
+        hits = af.detect_lsb_steganography(
+            image_path=str(flat_odd_png), pixel_bytes=_pixels(flat_odd_png),
+            image_format="png",
+        )
         assert len(hits) == 1 and hits[0].check == "steganography"
         assert hits[0].evidence["lsb_skew"] >= 0.9
 
     @pytest.mark.skipif(not HAS_PIL, reason="volitelné extra [meta] (Pillow) chybí")
     def test_noisy_png_not_flagged(self, noisy_png):
-        assert af.detect_lsb_steganography(str(noisy_png)) == []
+        assert af.detect_lsb_steganography(
+            image_path=str(noisy_png), pixel_bytes=_pixels(noisy_png),
+            image_format="png",
+        ) == []
 
-    def test_missing_path_returns_empty(self):
+    def test_missing_inputs_return_empty(self):
+        # bez cesty i pixelů → nic k analyzování (čistá domain — soubor neotevírá)
         assert af.detect_lsb_steganography(None) == []
-        # s PIL: prázdné; bez PIL (min profil): explicitní no_pil skip finding, ne crash
-        res = af.detect_lsb_steganography("/neexistuje/x.png")
-        assert res == [] or all(f.evidence.get("skipped") == "no_pil" for f in res)
+        assert af.detect_lsb_steganography("/neexistuje/x.png") == []
+
+    def test_unsupported_format_skipped(self):
+        # BC — nepodporovaný formát (gif…) → tichý přeskok, ne crash
+        assert af.detect_lsb_steganography(
+            image_path="/x.gif", pixel_bytes=b"\x01" * 4096, image_format="gif",
+        ) == []
+
+    def test_skip_reason_no_pil_finding(self):
+        # diagnostika loaderu (chybějící PIL) → explicitní low nález s evidence skipped
+        res = af.detect_lsb_steganography(
+            image_path="/x.png", pixel_bytes=None, skip_reason="no_pil",
+        )
+        assert len(res) == 1 and res[0].evidence["skipped"] == "no_pil"
+
+
+class TestStegoLoader:
+    """CLI vrstva — _load_stego_candidates (PIL loading žije zde, ne v domain)."""
+
+    @pytest.mark.skipif(not HAS_PIL, reason="volitelné extra [meta] (Pillow) chybí")
+    def test_loader_reads_pixels(self, flat_odd_png):
+        from stopa.cli.commands.forensics import _load_stego_candidates
+
+        out = _load_stego_candidates([str(flat_odd_png)])
+        assert len(out) == 1
+        assert len(out[0]["pixels"]) == 64 * 64 and out[0]["format"] == "png"
+
+    @pytest.mark.skipif(not HAS_PIL, reason="volitelné extra [meta] (Pillow) chybí")
+    def test_loader_skips_unreadable(self, tmp_path: Path):
+        from stopa.cli.commands.forensics import _load_stego_candidates
+
+        bad = tmp_path / "bad.png"
+        bad.write_bytes(b"\x89PNG\r\n\x1a\njunk")  # poškozená hlavička
+        assert _load_stego_candidates([str(bad)]) == []  # BC — tichý přeskok
+
+    def test_loader_no_pil_marker(self, flat_odd_png: Path, monkeypatch):
+        import sys as _sys
+
+        from stopa.cli.commands.forensics import _load_stego_candidates
+
+        monkeypatch.setitem(_sys.modules, "PIL", None)  # simulace chybějícího PIL
+        out = _load_stego_candidates([str(flat_odd_png)])
+        assert len(out) == 1 and out[0]["skip"] == "no_pil" and out[0]["pixels"] is None
 
 
 # ═══════════════════ 6. Tool signatures + image integrity ==================
@@ -223,19 +279,30 @@ class TestImageIntegrity:
     def test_truncated_image_flagged(self, tmp_path: Path):
         p = tmp_path / "disk.img"
         p.write_bytes(b"\x00" * 100)
-        hits = af.validate_image_header(str(p), p.stat().st_size)
+        hits = af.validate_image_header(str(p), p.stat().st_size, head=p.read_bytes())
         assert len(hits) == 1 and hits[0].check == "image_integrity"
 
     def test_vmdk_bad_magic_flagged(self, tmp_path: Path):
         p = tmp_path / "vm.vmdk"
         p.write_bytes(b"\x00" * 2048)  # žádné KDMV magic
-        hits = af.validate_image_header(str(p), p.stat().st_size)
+        hits = af.validate_image_header(str(p), p.stat().st_size, head=p.read_bytes()[:512])
         assert len(hits) == 1 and hits[0].evidence["expected_format"] == "vmdk"
 
     def test_vmdk_valid_magic_ok(self, tmp_path: Path):
         p = tmp_path / "vm.vmdk"
         p.write_bytes(b"KDMV" + b"\x00" * 2044)
-        assert af.validate_image_header(str(p), p.stat().st_size) == []
+        assert af.validate_image_header(str(p), p.stat().st_size, head=p.read_bytes()[:512]) == []
+
+    def test_head_none_returns_empty(self, tmp_path: Path):
+        # BC — dříve open()+OSError → []; head=None = vrstva nenačetla hlavičku
+        p = tmp_path / "vm.vmdk"
+        p.write_bytes(b"\x00" * 2048)
+        assert af.validate_image_header(str(p), p.stat().st_size, head=None) == []
+
+    def test_short_head_flagged(self):
+        # méně než 512 B hlavičky → oříznutý obraz (nezávisle na size_bytes)
+        hits = af.validate_image_header("/x.img", 4096, head=b"\x00" * 100)
+        assert len(hits) == 1 and "oříznutý" in hits[0].description
 
 
 # ════════════════════ 7. Risk score + orchestrátor =========================
@@ -256,7 +323,11 @@ class TestOrchestrator:
         recs = ([{"usn": i, "reason": "delete_file"} for i in range(30)]
                 + [{"usn": 100 + i, "reason": "create_file"} for i in range(5)])
         rep = af.detect_anti_forensics(files=fs, events=evs, usn_records=recs,
-                                       stego_paths=[str(flat_odd_png)],
+                                       stego_images=[{
+                                           "path": str(flat_odd_png),
+                                           "pixels": _pixels(flat_odd_png),
+                                           "format": "png",
+                                       }],
                                        reference_time=REF)
         assert set(rep["by_check"]) >= {"timestomping", "log_clearing",
                                         "usn_truncation", "steganography",

@@ -11,6 +11,7 @@ import sys
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
 from stopa.models import EvidenceSource
 
@@ -785,6 +786,36 @@ def cmd_pcap_analyze(args: argparse.Namespace) -> int:
         db.close()
 
 
+def _load_stego_candidates(paths: list[str]) -> list[dict[str, Any]]:
+    """Načtení stego kandidátů přes PIL v CLI vrstvě (krok 1 čistoty domain).
+
+    Vrací záznamy {"path", "pixels" (64×64 šedé byty), "format"}; nečitelný /
+    poškozený obraz se ticho přeskočí (BC — stará doménová vrstva dělala totéž);
+    chybějící PIL → záznam {"skip": "no_pil"} na každý kandidát (diagnostický
+    nález v reportu místo tichého přeskoku).
+    """
+    out: list[dict[str, Any]] = []
+    try:
+        from PIL import Image  # lazy — volitelná runtime závislost [meta]
+    except ImportError:
+        return [{"path": p, "pixels": None, "format": "", "skip": "no_pil"} for p in paths]
+    for p in paths:
+        try:
+            with Image.open(p) as img:
+                fmt = (img.format or "").lower()
+                if fmt not in ("png", "jpeg"):  # BC — nepodporovaný formát se přeskočí
+                    continue
+                small = img.convert("L").resize((64, 64))
+                out.append({
+                    "path": p,
+                    "pixels": bytes(small.tobytes()),
+                    "format": fmt,
+                })
+        except Exception:  # noqa: BLE001, S112 — BC: poškozený obraz ≠ pád analýzy (tichý skip)
+            continue
+    return out
+
+
 def cmd_antiforensics(args: argparse.Namespace) -> int:
     """F1.4 — Anti-Forensics detekce (ROADMAP V2 Fáze 1).
 
@@ -861,17 +892,20 @@ def cmd_antiforensics(args: argparse.Namespace) -> int:
                 msg = f"Diskový obraz neexistuje: {img_p}"
                 print(msg, file=sys.stderr)
                 return 2
-            with open(img_p, "rb") as fh:
-                header512 = fh.read(512)
+            try:
+                with open(img_p, "rb") as fh:
+                    header512 = fh.read(512)
+            except OSError:  # BC — doména dříve chybou při čtení sama končila s []
+                header512 = None
             image_size = img_p.stat().st_size
             image_ext = img_p.suffix.lstrip(".").lower()
 
-        # ── detekce (čistá doménová vrstva, bez I/O mimo stego/obraz) ──
+        # ── detekce (čistá doménová vrstva, bez I/O — krok 1) ──
         report = af.detect_anti_forensics(
             files=files_norm, events=events_norm, usn_records=usn_norm,
             image_path=str(img_p) if img_p else None,
             image_size_bytes=image_size, image_ext=image_ext,
-            header512=header512, stego_paths=stego_paths,
+            header512=header512, stego_images=_load_stego_candidates(stego_paths),
         )
 
         # ── ukládání: idempotentní replace pod syntetickým scan zdrojem (pattern F1.2/F1.3) ──

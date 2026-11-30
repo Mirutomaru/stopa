@@ -5,7 +5,7 @@ Detekce pokusů o maskování forenzních stop:
   * log clearing (EVTX Event ID 1102 + mezery v číslách záznamů)
   * USN journal truncation (nízká hustota záznamů, vysoký podíl delete)
   * hidden partitions / poškozená MBR partition table
-  * steganografie (LSB statistika PNG/JPG — PIL lazy import)
+  * steganografie (LSB statistika PNG/JPG — pixely předkládá vrstva cli/pipeline)
   * signatury anti-forenzních nástrojů v názvech souborů
   * integrity diskového obrazu (magic byty, ořez)
 
@@ -277,34 +277,43 @@ def validate_partition_table(header512: bytes | None, image_ext: str = "") -> li
 # ──────────────────────── 5. LSB steganografie (PIL) ──────────────────────
 
 
-def detect_lsb_steganography(image_path: str | None) -> list[Finding]:
+def detect_lsb_steganography(
+    image_path: str | None = None,
+    pixel_bytes: bytes | None = None,
+    image_format: str = "",
+    skip_reason: str | None = None,
+) -> list[Finding]:
     """LSB statistika PNG/JPG — heuristika bez dekodování skryté zprávy.
 
-    PIL lazy import (volitelná runtime závislost). Porovnává entropii LSB
-    bitů s očekávanou náhodností: šumová fotografie má LSB ~50/50;
-    steganografický vklad nebo ploché oblasti s vymařenými LSB vychylují
+    Čistý výpočet nad předloženými pixely (krok 1 čistoty domain):
+    ``pixel_bytes`` = šedé pixely 0–255 obrazu 64×64 načteného vrstvou cli/pipeline
+    přes PIL (``convert("L").resize((64, 64)).tobytes()``), ``image_format`` ∈ png/jpeg.
+    ``skip_reason`` = diagnostika loaderu (např. "no_pil") → low nález s evidence
+    ``skipped``. Domain tak již sama soubor neotevírá (PIL import patří do volajícího).
+
+    Porovnává entropii LSB bitů s očekávanou náhodností: šumová fotografie má
+    LSB ~50/50; steganografický vklad nebo ploché oblasti s vymařenými LSB vychylují
     rozložení. Vrací nález jen při výrazné odchylce (snížení false positive).
     """
-    if not image_path:
+    if not image_path and pixel_bytes is None:
         return []
-    try:
-        from PIL import Image  # lazy — volitelná runtime závislost
-    except ImportError:
+    if skip_reason:
+        desc = (
+            "PIL není dostupná — LSB stego analýza přeskocena"
+            if skip_reason == "no_pil"
+            else f"LSB stego analýza přeskocena ({skip_reason})"
+        )
         return [Finding(
-            check="steganography", severity="low",
-            description="PIL není dostupná — LSB stego analýza přeskocena",
-            evidence={"path": image_path, "skipped": "no_pil"},
+            check="steganography", severity="low", description=desc,
+            evidence={"path": image_path, "skipped": skip_reason},
         )]
-    try:
-        with Image.open(image_path) as img:
-            fmt = (img.format or "").lower()
-            if fmt not in ("png", "jpeg"):
-                return []
-            small = img.convert("L").resize((64, 64))
-            px = list(small.tobytes())  # single-band "L": každý byte = pixel 0–255
-    except Exception:  # noqa: BLE001 — nepodporovaný/poškozený obraz ≠ pád analýzy
+    if pixel_bytes is None:  # cesta bez načtených pixelů (BC: nečitelný soubor → [])
+        return []
+    fmt = (image_format or "").lower()
+    if fmt not in ("png", "jpeg"):
         return []
 
+    px = list(pixel_bytes)  # single-band "L": každý byte = pixel 0–255
     n = len(px)
     ones = sum(p & 1 for p in px)
     ratio = ones / n if n else 0.5
@@ -381,18 +390,21 @@ def detect_tool_signatures(files: list[dict[str, Any]]) -> list[Finding]:
 # ──────────────────────── 7. Integrity diskového obrazu ───────────────────
 
 
-def validate_image_header(path: str | None, size_bytes: int) -> list[Finding]:
-    """Integrity obrazu disku — ořez + magic byty známých formátů."""
+def validate_image_header(
+    path: str | None, size_bytes: int, head: bytes | None = None
+) -> list[Finding]:
+    """Integrity obrazu disku — ořez + magic byty známých formátů.
+
+    ``head`` = první 512 B obrazu načtená vrstvou cli/data (krok 1 čistoty);
+    None → soubor se neotevírá a vrací [] (BC: dříve OSError při čtení → []).
+    """
     if not path or size_bytes < 1024:
         return [Finding(
             check="image_integrity", severity="high",
             description=f"Obraz disku je oříznutý nebo příliš malý ({size_bytes} B)",
             evidence={"path": path, "size_bytes": size_bytes},
         )]
-    try:
-        with open(path, "rb") as fh:
-            head = fh.read(512)
-    except OSError:
+    if head is None:  # BC: dříve open() + OSError → []
         return []
     if len(head) < 512:
         return [Finding(
@@ -434,17 +446,18 @@ def detect_anti_forensics(
     image_ext: str = "",
     header512: bytes | None = None,
     reference_time: Any = None,
-    stego_paths: list[str] | tuple[str, ...] | None = None,
+    stego_images: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Hlavní detekce — vrací report dict s findings + risk.
 
     Všechny vstupní kolekce jsou normalizované dicty (viz jednotlivé funkce);
-    převod z DB artefaktů / FileRecord dělá vrstva cli.py.
+    převod z DB artefaktů / FileRecord dělá vrstva cli.py. ``stego_images`` =
+    načtení stego kandidáti [{"path", "pixels" (bytes), "format"}, volitelně
+    {"skip": …}] — PIL loading patří do cli vrstvy (krok 1 čistoty domain).
     """
     files = files or []
     events = events or []
     usn_records = usn_records or []
-    stego_paths = list(stego_paths or [])
 
     findings: list[Finding] = []
     for check in (
@@ -452,13 +465,18 @@ def detect_anti_forensics(
         detect_log_clearing(events),
         detect_usn_truncation(usn_records),
         validate_partition_table(header512, image_ext),
-        validate_image_header(image_path, image_size_bytes) if image_path else [],
+        validate_image_header(image_path, image_size_bytes, head=header512) if image_path else [],
         detect_tool_signatures(files),
     ):
         findings.extend(check)
 
-    for sp in stego_paths:
-        findings.extend(detect_lsb_steganography(sp))
+    for img in (stego_images or []):
+        findings.extend(detect_lsb_steganography(
+            image_path=img.get("path"),
+            pixel_bytes=img.get("pixels"),
+            image_format=str(img.get("format") or ""),
+            skip_reason=img.get("skip"),
+        ))
 
     by_check: dict[str, list[dict[str, Any]]] = {}
     for f in findings:
