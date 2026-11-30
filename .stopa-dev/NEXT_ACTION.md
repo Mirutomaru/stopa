@@ -49,7 +49,7 @@ nese navíc {case}_court_audit.json (to_zip_bundle extra_files BC-safe — defau
 legacy tvar). +20 testů tests/test_e5_court_audit.py; cílené brány: nová suite 20/20 +
 report/export/bundle/H2-H3/p05/stp022 = 149p + b11 i18n parita 8p + p14 CLI surface &
 p48 i18n = 25p — vše EXIT=0; ruff clean; pyright 0 errorů. FULL suite **EXIT=0 — 6020
-passed / 2 skipped**.
+passed / 2 skipped**. CI run 46485703989 na `07c47cf` = success 11/11 (push EVOLUCE fáze 1 `90f7eba..07c47cf` + f14 min-CI fix).
 
 **START = E2-1 benchmark brána pro 3 velikosti případů (fáze 2 EVOLUCE).** Předtím:
 # NEJBLIŽŠÍ AKCE — STOPA (2026-11-28, RELEASE 2.8 POST-RELEASE VLNA 37 / STP-081)
