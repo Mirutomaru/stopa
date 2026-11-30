@@ -248,13 +248,17 @@ class TestStegoLoader:
         bad.write_bytes(b"\x89PNG\r\n\x1a\njunk")  # poškozená hlavička
         assert _load_stego_candidates([str(bad)]) == []  # BC — tichý přeskok
 
-    def test_loader_no_pil_marker(self, flat_odd_png: Path, monkeypatch):
+    def test_loader_no_pil_marker(self, tmp_path: Path, monkeypatch):
         import sys as _sys
 
         from stopa.cli.commands.forensics import _load_stego_candidates
 
+        # Dummy kandidát — loader bez PIL soubor neotvírá (ImportError větev před
+        # Image.open); PIL-dependentní fixture by v min CI (bez [meta]) byla kruhová.
+        dummy = tmp_path / "dummy.png"
+        dummy.write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00" * 16)
         monkeypatch.setitem(_sys.modules, "PIL", None)  # simulace chybějícího PIL
-        out = _load_stego_candidates([str(flat_odd_png)])
+        out = _load_stego_candidates([str(dummy)])
         assert len(out) == 1 and out[0]["skip"] == "no_pil" and out[0]["pixels"] is None
 
 
