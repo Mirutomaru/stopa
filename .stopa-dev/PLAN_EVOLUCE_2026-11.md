@@ -89,7 +89,7 @@ egress záruky nesmí klesnout).
 ## Stav úkolů
 | ID | Stav | Commit | Testy |
 |---|---|---|---|
-| E1-1 | PROBÍHÁ (START) | — | — |
-| E1-2 | TODO | — | — |
+| E1-1 | DONE 2026-11-30 | `8437af6` | B8+p48+P12 cíleně 98p/0f, ruff clean, p48 golden jen ai-run |
+| E1-2 | PROBÍHÁ (START) | — | — |
 | E5-1 | TODO | — | — |
 | E2-1…E4-3 | TODO (fáze 2/3) | — | — |
