@@ -38,6 +38,7 @@ from stopa.domain.ai_orchestrator import (
     ROLE_REQUIRES_CITATION,
     build_role_messages,
     build_role_registry,
+    classify_claims,
     extract_citation_ids,
     fingerprint_messages,
     validate_citation_ids,
@@ -385,3 +386,58 @@ class TestRunRoleGroundingWiring:
         op = db.ops[0]
         assert op["action"] == "ai_role_call" and op["details"]["grounded"] is True
         assert re.fullmatch(r"[0-9a-f]{64}", op["details"]["prompt_sha256"])
+
+
+# ════════════════ 5. klasifikace tvrzení (E1-2 fakt/hypotéza, E1-3 odvozené) ═
+class TestClaimClassification:
+    """E1-2/E1-3 — classify_claims: deterministické tri buckety."""
+
+    def test_grounded_plain_sentence_is_fact(self):
+        out = classify_claims("Zpráva obsahuje heslo [art:a1].", ["a1"])
+        assert out["deterministic_facts"] == ["Zpráva obsahuje heslo [art:a1]."]
+        assert out["derived_conclusions"] == [] and out["ai_hypotheses"] == []
+
+    def test_grounded_inferential_sentence_is_derived(self):
+        text = "Data naznačují, že proces byl spuštěn ručně [art:a2]."
+        out = classify_claims(text, ["a2"])
+        assert out["derived_conclusions"] == [text]
+        assert out["deterministic_facts"] == [] and out["ai_hypotheses"] == []
+
+    def test_grounded_correlation_marker_is_derived(self):
+        text = "Onboarding koreluje s časovými řadami přihlášení [art:a1]."
+        out = classify_claims(text, ["a1"])
+        assert len(out["derived_conclusions"]) == 1 and out["deterministic_facts"] == []
+
+    def test_ungrounded_inferential_sentence_stays_hypothesis(self):
+        # inferenční marker BEZ platné citace nic neřeší → hypotéza (fail-closed)
+        text = "Data naznačují ruční spuštění procesu."
+        out = classify_claims(text, ["a1"])
+        assert out["ai_hypotheses"] == [text] and out["derived_conclusions"] == []
+
+    def test_unknown_citation_not_grounded_even_with_marker(self):
+        text = "Toto NAZNAČUJE spojení [art:neznama]."  # case-insensitive marker, divoká citace
+        out = classify_claims(text, ["a1"])
+        assert out["ai_hypotheses"] == [text]
+
+    def test_mixed_buckets_preserve_order(self):
+        text = (
+            "Fakt s oporou [art:a1].\n"
+            "Odvozené tvrzení koreluje s logy [art:a2].\n"
+            "Volná hypotéza bez opory."
+        )
+        out = classify_claims(text, ["a1", "a2"])
+        assert len(out["deterministic_facts"]) == 1
+        assert len(out["derived_conclusions"]) == 1
+        assert len(out["ai_hypotheses"]) == 1
+
+    def test_deterministic_repeated_calls(self):
+        text = "X vyplývá z logu [art:a1]. Y naznačuje korelaci."
+        a = classify_claims(text, ["a1"])
+        b = classify_claims(text, ["a1"])
+        assert a == b
+
+    def test_empty_text_all_buckets_empty(self):
+        out = classify_claims("", [])
+        assert out == {
+            "deterministic_facts": [], "derived_conclusions": [], "ai_hypotheses": []
+        }

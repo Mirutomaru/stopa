@@ -173,32 +173,56 @@ def _split_sentences(text: str) -> list[str]:
     return out
 
 
+#: E1-3 — inferenční/korelační markery (deterministická, konzervativní sada).
+#: Věta s ≥1 platnou citací obsahující některý marker je **odvozený závěr**:
+#: opírá se o důkaz, ale není přímou observací (inferenční/korelační formulace).
+#: Slovesné markery jsou ve stemu, aby chytily konjugaci (naznačuje/naznačují…).
+_INFERENTIAL_MARKERS: tuple[str, ...] = (
+    "naznač",      # naznačuje / naznačují / naznačit — suggests
+    "implikuj",    # implikuje / implikují — implies
+    "vyplývá z",   # follows from
+    "plyne z",     # it follows that
+    "koreluj",     # koreluje / korelují s — correlates with
+    "korelace",    # correlation
+)
+
+
+def _has_inferential_marker(sentence: str) -> bool:
+    """E1-3 — věta obsahuje inferenční/korelační marker (case-insensitive)."""
+    low = sentence.lower()
+    return any(marker in low for marker in _INFERENTIAL_MARKERS)
+
+
 def classify_claims(text: str, valid_citations: Sequence[str]) -> dict[str, list[str]]:
-    """Evoluce E1-2 — deterministická klasifikace AI textu podle přítomnosti citací.
+    """Evoluce E1-2/E1-3 — deterministická klasifikace AI textu podle citací.
 
     Každá věta odpovědi se zařadí do jednoho bucketu:
 
-    - ``deterministic_facts`` — věty obsahující ≥1 platnou citaci
-      ``[art:<id>]`` (opora existuje v datech případu),
+    - ``deterministic_facts`` — věty s ≥1 platnou citací ``[art:<id>]``
+      (opora existuje v datech případu) bez inferenčního markeru,
+    - ``derived_conclusions`` — E1-3: věty s ≥1 platnou citací a inferenčním/
+      korelačním markerem (:data:`_INFERENTIAL_MARKERS`) — odvozený závěr
+      (opřený o důkaz, ale ne přímá observace; např. „naznačuje“, „koreluje s“),
     - ``ai_hypotheses`` — ostatní neprázdné věty (bez opory artefaktem →
-      nesmí se publikovat jako fakt),
-    - ``derived_conclusions`` — rezervováno pro korelační vrstvu
-      (timeline/graph/IOC; E1-3+) — zatím vždy prázdné.
+      nesmí se publikovat jako fakt; inferenční marker bez citace nic neřeší).
 
     Heuristika je záměrně jednoduchá a deterministická: stejný text + stejné
     platné citace → stejná klasifikace (auditovatelnost).
     """
     valid = set(valid_citations)
     facts: list[str] = []
+    derived: list[str] = []
     hypotheses: list[str] = []
     for sentence in _split_sentences(text):
-        if valid & set(extract_citation_ids(sentence)):
-            facts.append(sentence)
-        else:
+        if not (valid & set(extract_citation_ids(sentence))):
             hypotheses.append(sentence)
+        elif _has_inferential_marker(sentence):  # E1-3 — odvozený závěr
+            derived.append(sentence)
+        else:
+            facts.append(sentence)
     return {
         "deterministic_facts": facts,
-        "derived_conclusions": [],  # rezervováno — korelační vrstva (E1-3+)
+        "derived_conclusions": derived,  # E1-3 — korelační vrstva (aktivní)
         "ai_hypotheses": hypotheses,
     }
 

@@ -102,8 +102,8 @@ def cmd_ai_run(args: argparse.Namespace) -> int:
         "evidence": used_ids,
         "grounded": call.grounded,  # E1-1 — True/False/None (bez DB kontextu)
         "unknown_citations": list(call.unknown_citations),  # E1-1
-        # E1-2 — klasifikace tvrzení: věty s validní citací = fakt, bez opory
-        # = hypotéza (derived_conclusions rezervováno pro korelační vrstvu).
+        # E1-2/E1-3 — klasifikace tvrzení: věta s validní citací = fakt;
+        # s inferenčním markerem = odvozený závěr (E1-3); bez opory = hypotéza.
         "classification": classify_claims(call.text, call.citations),
     }
     if json_mode:
