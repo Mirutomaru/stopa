@@ -25,11 +25,20 @@ ALE neznámá citace `[art:<id>]` se jen zapisuje do auditu — smíšený výst
   `tests/test_b8_ai_determinism.py` (strict default, non-strict opt-out, role bez
   povinné citace s neznámou citací).
 
-### E1-2 Povinná citace pro všechny role + klasifikace tvrzení
+### E1-2 Povinná citace pro všechny role + klasifikace tvrzení — **DONE**
 Rozšířit `ROLE_REQUIRES_CITATION` na všech 5 role-agentů (důkazní sada je vždy
 ≥1 artefakt — jinak ValueError). Výsledek `ai-run` dostane blok
 `classification`: deterministic_facts / derived_conclusions / ai_hypotheses,
 aby report/UI mohl fakty od hypotéz vizuálně oddělit. Riziko BC: testy nejdřív.
+
+**DONE 2026-11-30 (`0d2feb4`)** — fail-closed validace citací v `orchestrate()`
+(neznámá [art:<id>]/[file:<id>] → OrchestrationError; RAG case chunky + source_ids
+v validační pooly); blok `classification` v JSON výstupu CLI `ai run` i Web `/ai/run`;
+zlaté evidence/network s [art:] tokenem + `run_gold_suite` grounduje proti validním ID;
+B8 pin na 5-role množinu, +7 nových testů (fail-closed orchestrate, evidence/network
+bez citace → payload=None), p12 CLI/Web vlastní matching fake. Cíleně AI 121p/0f +
+PII/grounding/RAG 86p/0f; FULL suite EXIT=0 5982p/2s (včetně fixu p14 CLI golden —
+reziduum E1-1). Detail: `.stopa-dev/NEXT_ACTION.md`.
 
 ### E5-1 Soudní audit balíček (SWGDE/Daubert) do reportů a exportů
 Nová sekce case reportu + rozšíření ZIP bundle (STP-068): verze STOPA, hash
@@ -90,6 +99,6 @@ egress záruky nesmí klesnout).
 | ID | Stav | Commit | Testy |
 |---|---|---|---|
 | E1-1 | DONE 2026-11-30 | `8437af6` | B8+p48+P12 cíleně 98p/0f, ruff clean, p48 golden jen ai-run |
-| E1-2 | PROBÍHÁ (START) | — | — |
+| E1-2 | DONE 2026-11-30 | `0d2feb4` | cíleně AI 121p/0f + PII/gr/RAG 86p/0f, ruff clean; FULL EXIT=0 5982p/2s (+ fix p14 golden) |
 | E5-1 | TODO | — | — |
 | E2-1…E4-3 | TODO (fáze 2/3) | — | — |

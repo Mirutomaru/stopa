@@ -1,7 +1,29 @@
 # NEJBLIŽŠÍ AKCE — STOPA (2026-11-30, EVOLUCE — fázový plán vylepšení)
 
 ## Nový backlog: **EVOLUCE** (zadání „Evoluce a vylepšení forenzní platformy STOPA" — 5 oblastí)
-Plan: `.stopa-dev/PLAN_EVOLUCE_2026-11.md` — Fáze 1 = AI groundování + soudní audit balíček (rychlé výhry); Fáze 2 = výkon SQLite/DuckDB/Rust + parser health & schema drift; Fáze 3 = analytické UX SPA + konektory. Základní audit dotčených modulů hotový na HEAD `90f7eba`: B8 grounding existuje (`extract_citation_ids`/`validate_citation_ids`, `ROLE_REQUIRES_CITATION={timeline,hypothesis,report}`), ALE neznámá citace se jen zapisuje do auditu — smíšený výstup (validní + halucinovaná) se publikuje jako fakt; role mimo povinnou množinu mohou publikovat bez jediné opory. Invarianty: ~51 `_require(case_id=…)` guardů, WS fail-closed 4001/4003, egress audit s aktérem, EXIT=0 + CI 11/11 + zlaté/lockfile integrita. **DONE E1-1** (`8437af6`) — neznámá [art:<id>] → exit 2 fail-closed, BC opt-out `--allow-unknown-citations`, auditní pole `grounding_errors`; cíleně B8+p48+P12 = 98p/0f, ruff clean. **START = E1-2 povinné citace pro všechny role + klasifikace tvrzení (fakt/korelace/hypotéza).** Předtím:
+Plan: `.stopa-dev/PLAN_EVOLUCE_2026-11.md` — Fáze 1 = AI groundování + soudní audit balíček (rychlé výhry); Fáze 2 = výkon SQLite/DuckDB/Rust + parser health & schema drift; Fáze 3 = analytické UX SPA + konektory. Základní audit dotčených modulů hotový na HEAD `90f7eba`: B8 grounding existuje (`extract_citation_ids`/`validate_citation_ids`, `ROLE_REQUIRES_CITATION={timeline,hypothesis,report}`), ALE neznámá citace se jen zapisuje do auditu — smíšený výstup (validní + halucinovaná) se publikuje jako fakt; role mimo povinnou množinu mohou publikovat bez jediné opory. Invarianty: ~51 `_require(case_id=…)` guardů, WS fail-closed 4001/4003, egress audit s aktérem, EXIT=0 + CI 11/11 + zlaté/lockfile integrita. **DONE E1-1** (`8437af6`) — neznámá [art:<id>] → exit 2 fail-closed, BC opt-out
+`--allow-unknown-citations`, auditní pole `grounding_errors`; cíleně B8+p48+P12 =
+98p/0f, ruff clean. **DONE E1-2** (`0d2feb4`) — povinné citace všech 5 role-agentů
+(ROLE_REQUIRES_CITATION={evidence,timeline,network,hypothesis,report}; výjimky
+memory=indície/intelligence=korelace s feedy/qa=meta-role) + klasifikace tvrzení:
+- `orchestrate()` fail-closed: neznámá citace [art:<id>]/[file:<id>] (proti snapshotu
+  artefaktů ∪ RAG case chunky / source_ids zdroje) → `OrchestrationError` —
+  halucinovaná opora se nepublikuje; web cesta OrchestrationError→502.
+- JSON výstup CLI `ai run` + Web `/api/cases/{id}/ai/run` nese blok `classification`
+  (deterministic_facts / derived_conclusions [rezervováno E1-3] / ai_hypotheses)
+  přes deterministickou `classify_claims()`.
+- eval brána: zlaté evidence/network nesou [art:] token v textu; `run_gold_suite`
+  grounduje proti validním ID z EVIDENCE → kryje citacní groundování všech 5 rolí.
+- Testy: B8 pin aktualizován na 5-role množinu + nové testy (evidence/network bez
+  citace → payload=None, evidence s tokenem → grounded); test_intelligence +5
+  fail-closed testů orchestrate (neznámá/známá art, file vs source_ids, RAG chunk);
+  p12 CLI/Web dostaly vlastní matching fake (citace sedí na art-0/art-1).
+- Verifikace: cíleně AI (intelligence+B8+eval+CLI/Web) **121p/0f** + PII/grounding/RAG
+  **86p/0f**; ruff clean; FULL suite **EXIT=0 — 5982 passed / 2 skipped** (po fixu
+  p14 CLI golden snapshot — reziduum E1-1: chyběl `--allow-unknown-citations`;
+  předchozí full run = 5981p+1f, ten 1f právě p14).
+
+**START = E5-1 soudní audit balíček (SWGDE/Daubert) do reportů a exportů.** Předtím:
 # NEJBLIŽŠÍ AKCE — STOPA (2026-11-28, RELEASE 2.8 POST-RELEASE VLNA 37 / STP-081)
 
 ## Hotovo právě teď: **RELEASE 2.8 post-release — vlna 37 / STP-081 = Apache/Nginx combined access log parser + reference varianta apache_combined (§7)**
