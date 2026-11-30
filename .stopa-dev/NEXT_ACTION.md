@@ -23,6 +23,15 @@ memory=indície/intelligence=korelace s feedy/qa=meta-role) + klasifikace tvrzen
   p14 CLI golden snapshot — reziduum E1-1: chyběl `--allow-unknown-citations`;
   předchozí full run = 5981p+1f, ten 1f právě p14).
 
+**DONE E1-3** (`71a88a6`) — `derived_conclusions` aktivní v `classify_claims()`:
+věta s platnou citací + inferenčním/korelačním markerem (`_INFERENTIAL_MARKERS`,
+stemy naznač/implikuj/koreluj + pevné fráze vyplývá z/plyne z/korelace) = odvozený
+závěr; bez citace zůstává hypotéza (fail-closed). 8 nových testů
+`TestClaimClassification` (test_b8_ai_determinism.py); cíleně B8+p12 CLI/Web+eval+h1
+**84p/0f**, ruff clean. **Review except+pass:** aktuálně 13 míst, VŠECHNA s
+odůvodňujícím komentářem + pin H1 AST guard — žádná tichá ztráta klíčových auditních
+záznamů (detail v PLAN_EVOLUCE E1-3).
+
 **Opakování hodnocení 2026-11-30 (zadání „Úprava plánu a systematická realizace", W/D/Q):**
 všech 15 položek B1–B12 + H1–H3 ověřeno hotových na HEAD `e4f2bc1` — žádná nová
 P0/P1/P2 mezera; detail s důkazy v `.stopa-dev/PLAN_BACKLOG_2026-11.md` (sekce A1).

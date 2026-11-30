@@ -46,6 +46,27 @@ lockfile + SHA-256 wheel pinů, stav seal chainu, výsledek re-hashe, přehled
 parserů s C3/diferenciální validací, výpis audit_log. Soubory:
 `domain/report.py`, `presentation/case_report.py`, `cli/commands/export.py`.
 
+### E1-3 Odvozené závěry (`derived_conclusions`) — **DONE**
+Deterministický detektor v `classify_claims()` (domain/ai_orchestrator.py):
+věta s ≥1 platnou citací a inferenčním/korelačním markerem
+(`_INFERENTIAL_MARKERS` = naznač / implikuj / vyplývá z / plyne z / koreluj /
+korelace; slovesné stemy chytí konjugaci) → `derived_conclusions` (opřený o
+důkaz, ale ne přímá observace); bez citace zůstává `ai_hypotheses`
+(fail-closed — marker nic neřeší). Sada je dokumentovaná, case-insensitive;
+stejný text + citace → stejná klasifikace (auditovatelnost).
+
+**DONE 2026-11-30 (`71a88a6`)** — 8 nových unit testů `TestClaimClassification`
+(test_b8_ai_determinism.py: fakt/odvozené/hypotéza, divoká citace + marker,
+smíšené buckety, determinismus, prázdný text); cíleně B8+p12 CLI/Web+eval+h1 =
+**84p/0f**, ruff clean. **Review except+pass (Krok 2):** aktuálně 13 míst
+(snapshot úkolu starší — 8), VŠECHNA s odůvodňujícím komentářem a pinovaná H1
+AST guardem (`test_all_pass_only_handlers_have_rationale`); žádná degradace
+netratí klíčový záznam tichom: cryptography×6 → viditelné „nepodpsáno“ v
+reportu/balíčku; forensics.py → `ts_origin=derived`; ingest.py → 0 B odhad
+(nehodnotný, ne důkaz); exchanges.py → None = nečas; export.py → kosmetické
+`ET.indent` (Python <3.9, pragma no cover); temp_images.py → size=0 diagnostika;
+web/app.py + web/routers/cases.py×2 → shutdown/WSDisconnect s exc_info logem.
+
 ### E1-Q Rychlé výhry (doplňovat průběžně při implementaci)
 
 ## Fáze 2 — výkon + parser health
@@ -100,5 +121,6 @@ egress záruky nesmí klesnout).
 |---|---|---|---|
 | E1-1 | DONE 2026-11-30 | `8437af6` | B8+p48+P12 cíleně 98p/0f, ruff clean, p48 golden jen ai-run |
 | E1-2 | DONE 2026-11-30 | `0d2feb4` | cíleně AI 121p/0f + PII/gr/RAG 86p/0f, ruff clean; FULL EXIT=0 5982p/2s (+ fix p14 golden) |
+| E1-3 | DONE 2026-11-30 | `71a88a6` | B8+p12+h1 cíleně 84p/0f, ruff clean; except+pass review 13/13 odůvodněno (H1 guard) |
 | E5-1 | TODO | — | — |
 | E2-1…E4-3 | TODO (fáze 2/3) | — | — |
