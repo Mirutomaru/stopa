@@ -1,0 +1,95 @@
+# STOPA EVOLUCE — fázový plán vylepšení (2026-11)
+
+Zadání: „Evoluce a vylepšení forenzní platformy STOPA" — 5 oblastí
+(groundování AI, výkon/škálování, analytické UX SPA, parser health/schémata,
+soudní obhajitelnost). Základní audit dotčených modulů hotový na HEAD `90f7eba`
+(vlna 37 / STP-081), suite 5970p/2s EXIT=0, CI 11/11.
+
+**Metoda:** vždy jeden úkol; před kódem soubory + chování + testy; po změně
+cílené testy + `ruff check`; commit conventional-commits; výsledek do tabulky níže.
+
+## Fáze 1 — P0: AI groundování + soudní audit balíček (rychlé výhry)
+
+### E1-1 Striktní groundování citací (fail-closed) — **START**
+Audit nalezl: B8 mechanismus existuje (`extract_citation_ids`,
+`validate_citation_ids`, `ROLE_REQUIRES_CITATION={timeline,hypothesis,report}`),
+ALE neznámá citace `[art:<id>]` se jen zapisuje do auditu — smíšený výstup
+(validní + halucinovaná) se publikuje jako fakt; role mimo povinnou množinu
+(case/media apod.) mohou publikovat bez jediné opory.
+- Změny: `domain/ai_orchestrator.py` (+čistá funkce `strict_grounding_errors`),
+  `data/ai_orchestrator_service.py` (`call_role`/`run_role_on_case` param
+  `strict_grounding=True` — default fail-closed; neznámá citace → payload=None),
+  auditní pole `grounding_errors`, CLI `ai-run --allow-unknown-citations` (BC opt-out).
+- Chování: neznámá citace = halucinovaná opora → exit 2, výstup se nepublikuje.
+- Testy: update `test_mixed_citations_valid_and_unknown` + nové testy v
+  `tests/test_b8_ai_determinism.py` (strict default, non-strict opt-out, role bez
+  povinné citace s neznámou citací).
+
+### E1-2 Povinná citace pro všechny role + klasifikace tvrzení
+Rozšířit `ROLE_REQUIRES_CITATION` na všech 5 role-agentů (důkazní sada je vždy
+≥1 artefakt — jinak ValueError). Výsledek `ai-run` dostane blok
+`classification`: deterministic_facts / derived_conclusions / ai_hypotheses,
+aby report/UI mohl fakty od hypotéz vizuálně oddělit. Riziko BC: testy nejdřív.
+
+### E5-1 Soudní audit balíček (SWGDE/Daubert) do reportů a exportů
+Nová sekce case reportu + rozšíření ZIP bundle (STP-068): verze STOPA, hash
+lockfile + SHA-256 wheel pinů, stav seal chainu, výsledek re-hashe, přehled
+parserů s C3/diferenciální validací, výpis audit_log. Soubory:
+`domain/report.py`, `presentation/case_report.py`, `cli/commands/export.py`.
+
+### E1-Q Rychlé výhry (doplňovat průběžně při implementaci)
+
+## Fáze 2 — výkon + parser health
+
+### E2-1 Benchmark brána pro 3 velikosti případů (malý/střední/větší):
+propustnost ingestu, paměťová stopa, latence dotazů → `scripts/benchmark` +
+zlaté baselines; CI selže jen při regresii nad prahem.
+
+### E2-2 SQLite dávkovaný ingest: `executemany` + transakce na batch u cesty
+`add` (měřit nejdřív — žádné slepé refaktory; schema v29 beze změny, pokud
+nedojde měřitelný přínos).
+
+### E2-3 DuckDB hot path: ověřit ATTACH bez kopírování; staleness signatura je
+už O(1) (mtime_ns+size main+WAL) — optimalizovat jen při naměřené bariéře.
+
+### E2-4 Přesun CPU-náročných operací do Rust core (kandidáti: access_log /
+prefetch parsování, agregace skenů) — pouze s měřitelným přínosem + parity
+testy Python vs Rust.
+
+### E4-1 Parser health dashboard: `stopa parser-health` = C3 status + pokrytí
+diferenciálními testy + stáří vzorků/testů per parser (agregace zlatého povrchu
+p14 + diffref registru).
+
+### E4-2 Harness/template pro nové parsery: scaffold + CI brána — nový/upravený
+parser musí deklarovat C3 validaci, zápis provenance (`lineage_events`) a
+deterministické zlaté testy (schema drift ochrana).
+
+## Fáze 3 — SPA UX + konektory
+
+### E3-1 Křížové filtrování v SPA: výběr uzlu v grafu / časového okna v timeline
+/ buňky MITRE matice filtruje artefakty a události napříč pohledy (Timeline,
+TimelineIntel, AttackMap, Entities, ArtifactDetail) — sdílený filter state.
+
+### E3-2 Obohacení detailu artefaktu: lineage_events, stav HMAC seal chainu,
+C3 validační status, odkazy na egress/audit záznamy.
+
+### E3-3 Analytické poznámky/tagy/revize na úrovni případu i artefaktu s RBAC a
+audit logováním (nová tabulka `annotations` → migrace schématu v30, fail-closed).
+
+### E4-3 Konektory: řízený/bezpečný sběr důkazů + obousměrné napojení na
+DFIR/threat-intel ekosystém — design doc nejdřív (write-blocker/karanténa/seal/
+egress záruky nesmí klesnout).
+
+## Invarianty (žádné vylepšení je nesmí oslabit)
+- ~51 `_require(case_id=...)` guardů + multi-tenant izolace,
+- fail-closed WebSocket (close 4001/4003),
+- egress audit: každé stažení důkazu/exportu do `audit_log` s aktérem,
+- EXIT=0 na plné sadě, CI 11/11, zlaté soubory + lockfile integrita.
+
+## Stav úkolů
+| ID | Stav | Commit | Testy |
+|---|---|---|---|
+| E1-1 | PROBÍHÁ (START) | — | — |
+| E1-2 | TODO | — | — |
+| E5-1 | TODO | — | — |
+| E2-1…E4-3 | TODO (fáze 2/3) | — | — |

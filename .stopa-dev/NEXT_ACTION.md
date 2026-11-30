@@ -1,3 +1,7 @@
+# NEJBLIŽŠÍ AKCE — STOPA (2026-11-30, EVOLUCE — fázový plán vylepšení)
+
+## Nový backlog: **EVOLUCE** (zadání „Evoluce a vylepšení forenzní platformy STOPA" — 5 oblastí)
+Plan: `.stopa-dev/PLAN_EVOLUCE_2026-11.md` — Fáze 1 = AI groundování + soudní audit balíček (rychlé výhry); Fáze 2 = výkon SQLite/DuckDB/Rust + parser health & schema drift; Fáze 3 = analytické UX SPA + konektory. Základní audit dotčených modulů hotový na HEAD `90f7eba`: B8 grounding existuje (`extract_citation_ids`/`validate_citation_ids`, `ROLE_REQUIRES_CITATION={timeline,hypothesis,report}`), ALE neznámá citace se jen zapisuje do auditu — smíšený výstup (validní + halucinovaná) se publikuje jako fakt; role mimo povinnou množinu mohou publikovat bez jediné opory. Invarianty: ~51 `_require(case_id=…)` guardů, WS fail-closed 4001/4003, egress audit s aktérem, EXIT=0 + CI 11/11 + zlaté/lockfile integrita. **START = E1-1 striktní groundování citací (fail-closed).** Předtím:
 # NEJBLIŽŠÍ AKCE — STOPA (2026-11-28, RELEASE 2.8 POST-RELEASE VLNA 37 / STP-081)
 
 ## Hotovo právě teď: **RELEASE 2.8 post-release — vlna 37 / STP-081 = Apache/Nginx combined access log parser + reference varianta apache_combined (§7)**
