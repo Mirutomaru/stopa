@@ -23,6 +23,10 @@ memory=indície/intelligence=korelace s feedy/qa=meta-role) + klasifikace tvrzen
   p14 CLI golden snapshot — reziduum E1-1: chyběl `--allow-unknown-citations`;
   předchozí full run = 5981p+1f, ten 1f právě p14).
 
+**Opakování hodnocení 2026-11-30 (zadání „Úprava plánu a systematická realizace", W/D/Q):**
+všech 15 položek B1–B12 + H1–H3 ověřeno hotových na HEAD `e4f2bc1` — žádná nová
+P0/P1/P2 mezera; detail s důkazy v `.stopa-dev/PLAN_BACKLOG_2026-11.md` (sekce A1).
+
 **START = E5-1 soudní audit balíček (SWGDE/Daubert) do reportů a exportů.** Předtím:
 # NEJBLIŽŠÍ AKCE — STOPA (2026-11-28, RELEASE 2.8 POST-RELEASE VLNA 37 / STP-081)
 
