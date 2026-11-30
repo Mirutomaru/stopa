@@ -100,7 +100,7 @@ metodě — stejný systémový pattern jako existující 33 errorů na dotčen�
 souborech, strukturální fix = Protocol mimo scope E2-2); schema v29 beze změny.
 FULL suite **EXIT=0 — 6044 passed / 2 skipped**.
 
-→ **CI TBD** (push `9c73efb..` C1+C2 — monitor běží).
+→ **Uzavřeno end-to-end:** push EVOLUCE fáze 2 `9c73efb..d2cb27c` (C1 kód, C2 devos) → CI run `46534405545` = success 11/11. START = E2-3 DuckDB hot path (fáze 2 EVOLUCE).
 
 **START = E2-3 DuckDB hot path (fáze 2 EVOLUCE).** Předtím:
 # NEJBLIŽŠÍ AKCE — STOPA (2026-11-28, RELEASE 2.8 POST-RELEASE VLNA 37 / STP-081)
