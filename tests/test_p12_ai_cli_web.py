@@ -84,7 +84,9 @@ class TestAiRunCli:
         tmp_path = case_db[0]
         db = case_db[1]
         monkeypatch.setenv("STOPA_DB_DIR", str(tmp_path))
-        _patch_client(monkeypatch, GOLDEN_RESPONSES["evidence"])
+        # E1-2 — evidence vyžaduje citacní token; musí sedět na použité ID (art-0)
+        resp = json.dumps({"findings": [{"artifact_id": "art-0", "note": "zpráva [art:art-0]"}]}, ensure_ascii=False)
+        _patch_client(monkeypatch, resp)
 
         from stopa.cli import cmd_ai_run
 
@@ -97,7 +99,9 @@ class TestAiRunCli:
         assert rc == 0, buf.getvalue()
         out = json.loads(buf.getvalue())
         assert out["validated"] is True and out["role"] == "evidence"
-        assert out["payload"]["findings"][0]["artifact_id"] == "a1"
+        assert out["grounded"] is True  # E1-2 — fail-closed groundování
+        assert out["payload"]["findings"][0]["artifact_id"] == "art-0"
+        assert out["classification"]  # E1-2 — blok klasifikace tvrzení
         assert out["evidence"] == ["art-0"]
 
         rows = db.conn.execute(
@@ -185,15 +189,19 @@ class TestAiWebEndpoints:
         assert body["lmstudio"] == {"available": True, "model": "fake-model"}
 
     def test_ai_run_validated(self, web_client, monkeypatch):
-        _patch_client(monkeypatch, GOLDEN_RESPONSES["evidence"])
+        # E1-2 — evidence vyžaduje citacní token; musí sedět na použité ID (art-1)
+        resp = json.dumps({"findings": [{"artifact_id": "art-1", "note": "zpráva [art:art-1]"}]}, ensure_ascii=False)
+        _patch_client(monkeypatch, resp)
         r = web_client.post(f"/api/cases/{CASE_ID}/ai/run",
                             json={"role": "evidence", "artifact_ids": ["art-1"]})
         assert r.status_code == 200, r.text
 
         body = r.json()
         assert body["validated"] is True and body["role"] == "evidence"
+        assert body["grounded"] is True  # E1-2 — fail-closed groundování
+        assert body["classification"]  # E1-2 — blok klasifikace tvrzení
         assert body["evidence"] == ["art-1"]
-        assert body["payload"]["findings"][0]["artifact_id"] == "a1"
+        assert body["payload"]["findings"][0]["artifact_id"] == "art-1"
 
     def test_ai_run_unknown_role_422(self, web_client, monkeypatch):
         _patch_client(monkeypatch, "{}")

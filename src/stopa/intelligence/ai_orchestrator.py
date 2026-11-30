@@ -13,7 +13,7 @@ from __future__ import annotations
 import json
 import re
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
 from pydantic import BaseModel, ValidationError
@@ -102,6 +102,51 @@ def extract_citations(text: str) -> list[str]:
     return list(seen)
 
 
+#: E1-2 — citace s typovým prefixem (art = artefakt případu, file = zdrojový soubor).
+_CITATION_KIND_RE = re.compile(r"\[(art|file):([A-Za-z0-9_-]+)\]")
+
+
+def validate_agent_citations(
+    text: str, *, artifact_ids: Iterable[str], source_ids: Iterable[str] = ()
+) -> tuple[str, ...]:
+    """E1-2 — fail-closed validace citací výstupu agenta.
+
+    Vrací neznámé citace ve formátu ``[art:<id>]`` / ``[file:<id>]`` (pořadí
+    výskytu):
+
+    - ``[art:<id>]`` musí odkazovat na artefakt z ``artifact_ids``,
+    - ``[file:<id>]`` na zdrojový soubor z ``source_ids``.
+
+    Citace na neexistující záznam = halucinovaná opora — volající selže
+    fail-closed a výstup se nepublikuje (nevýhodnější než „tichozelená“).
+    """
+    known_artifacts = set(artifact_ids)
+    known_sources = set(source_ids)
+    unknown: list[str] = []
+    for kind, cid in _CITATION_KIND_RE.findall(text):
+        pool = known_artifacts if kind == "art" else known_sources
+        token = f"[{kind}:{cid}]"
+        if cid not in pool and token not in unknown:
+            unknown.append(token)
+    return tuple(unknown)
+
+
+def _rag_case_citations(rag: RagContext | None) -> tuple[set[str], set[str]]:
+    """E1-2 — citace [art:<id>]/[file:<id>] z RAG case chunků.
+
+    RAG retrieval může modelu předložit artefakty/soubory mimo omezený
+    ``sample_artifacts`` snapshot; ty jsou pro něj platnou oporou, takže se
+    započítávají do validační pooly (jiné vrstvy používají [tech:]/[know:]).
+    """
+    artifacts: set[str] = set()
+    sources: set[str] = set()
+    if rag is not None:
+        for chunk in rag.case_chunks:
+            for kind, cid in _CITATION_KIND_RE.findall(chunk.citation):
+                (artifacts if kind == "art" else sources).add(cid)
+    return artifacts, sources
+
+
 def parse_output(profile: AgentProfile, raw_text: str) -> BaseModel:
     """Validuje JSON odpověď LLM proti výstupnímu modelu agenta (fail-closed).
 
@@ -164,10 +209,11 @@ def orchestrate(
         redact_pii: STP-019 — maskovat PII v promptu před LLM (default ON).
 
     Returns:
-        ``AgentResult`` s validovaným výstupem + auditními metadaty.
+        ``AgentResult`` s validovaným výstupem a auditními metadaty.
 
     Raises:
-        OrchestrationError: neznámý agent / nevalidní výstup LLM.
+        OrchestrationError: neznámý agent / nevalidní výstup LLM / neznámá
+            citace (E1-2 fail-closed — halucinovaná opora se nepublikuje).
     """
     profile = route_agent(question, agent_id)
     messages = build_prompt(profile, context, question, rag=rag, redact_pii=redact_pii)
@@ -178,6 +224,24 @@ def orchestrate(
     duration_ms = (time.monotonic() - t0) * 1000.0
 
     output = parse_output(profile, raw_text)
+
+    # E1-2 — fail-closed validace citací výstupu: [art:<id>] musí odkazovat na
+    # artefakt ze snapshotu (nebo z RAG case chunků mimo omezený snapshot),
+    # [file:<id>] na zdroj případu. Neznámá opora = halucinovaná → výstup se
+    # nepublikuje (OrchestrationError, ne „tichozelená“ odpověď).
+    rag_artifacts, rag_sources = _rag_case_citations(rag)
+    unknown = validate_agent_citations(
+        raw_text,
+        artifact_ids={str(a["id"]) for a in context.sample_artifacts if a.get("id")}
+        | rag_artifacts,
+        source_ids=set(context.source_ids) | rag_sources,
+    )
+    if unknown:
+        raise OrchestrationError(
+            f"agent {profile.id}: neznámá citace {unknown[0]} "
+            "(halucinovaná opora — E1-2 fail-closed)"
+        )
+
     return AgentResult(
         agent_id=profile.id,
         output=output,

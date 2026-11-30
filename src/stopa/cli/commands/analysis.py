@@ -66,11 +66,16 @@ def cmd_ai_run(args: argparse.Namespace) -> int:
     (role/artefakt/nedostupný klient/překročený budget).
 
     E1-1 — BC opt-out ze striktního groundování: ``--allow-unknown-citations``.
+
+    E1-2 — JSON výstup nese blok ``classification`` (deterministická klasifikace
+    tvrzení: deterministic_facts / derived_conclusions / ai_hypotheses), aby
+    report/UI mohl fakta od hypotéz vizuálně oddělit.
     """
     json_mode = getattr(args, "json", False)
     strict_grounding = not getattr(args, "allow_unknown_citations", False)  # E1-1
 
     from stopa.data.ai_orchestrator_service import AiOrchestrationError, run_role_on_case
+    from stopa.domain.ai_orchestrator import classify_claims
 
     db = _open_db(args.case_id)
     try:
@@ -97,6 +102,9 @@ def cmd_ai_run(args: argparse.Namespace) -> int:
         "evidence": used_ids,
         "grounded": call.grounded,  # E1-1 — True/False/None (bez DB kontextu)
         "unknown_citations": list(call.unknown_citations),  # E1-1
+        # E1-2 — klasifikace tvrzení: věty s validní citací = fakt, bez opory
+        # = hypotéza (derived_conclusions rezervováno pro korelační vrstvu).
+        "classification": classify_claims(call.text, call.citations),
     }
     if json_mode:
         print(json.dumps(result, ensure_ascii=False))

@@ -101,12 +101,15 @@ ROLE_OUTPUT_TYPES: dict[str, tuple[tuple[str, object], ...]] = {
 }
 
 #: B8 — role, jejichž výstup MUSÍ obsahovat alespoň jednu validní citaci na
-#: artefakt případu. Povinná jen u rolí, které v system promptu slibují
-#: citace: timeline („každý bod musí mít citaci“), hypothesis („statement +
-#: confidence + citace“), report („bez spekulací mimo citace“). Evidence role
-#: odkazuje strukturěně (findings[].artifact_id), memory/intelligence jsou
-#: explicitně „indície, ne fakta“ — tvrdý požadavek by falešně káral.
-ROLE_REQUIRES_CITATION: frozenset[str] = frozenset({"timeline", "hypothesis", "report"})
+#: artefakt případu. Povinná u všech rolí, které v system promptu slibují
+#: citace [art:<id>] (E1-2): evidence („citej je tokenem“), timeline („každý
+#: bod musí mít citaci“), network („citej podkladové artefakty“), hypothesis
+#: („statement + confidence + citace“), report („bez spekulací mimo citace“).
+#: Výjimky se zdůvodňují: memory = „indície, ne fakta“, intelligence = korelace
+#: s hrozbovými feedy (citace nemusí být artefakt), qa = meta-role (verdict/issues).
+ROLE_REQUIRES_CITATION: frozenset[str] = frozenset(
+    {"evidence", "timeline", "network", "hypothesis", "report"}
+)
 
 #: B8 — citace [art:<id>] / [file:<id>] v textu odpovědi LLM.
 _CITATION_ID_RE = re.compile(r"\[(?:art|file):([A-Za-z0-9_-]+)\]")
@@ -153,6 +156,51 @@ def strict_grounding_errors(unknown_citations: Sequence[str], *, strict: bool = 
     if not strict:
         return ()
     return tuple(f"neznámá citace [art:{c}] v datech případu" for c in unknown_citations)
+
+
+#: E1-2 — dělení textu na věty (deterministické; bez NLP).
+_SENTENCE_RE = re.compile(r"[^.!?]+[.!?]*")
+
+
+def _split_sentences(text: str) -> list[str]:
+    """Deterministický rozbor textu na věty (řádky + [.!?] hranice)."""
+    out: list[str] = []
+    for line in (text or "").splitlines():
+        for part in _SENTENCE_RE.findall(line):
+            sentence = " ".join(part.split())
+            if sentence:
+                out.append(sentence)
+    return out
+
+
+def classify_claims(text: str, valid_citations: Sequence[str]) -> dict[str, list[str]]:
+    """Evoluce E1-2 — deterministická klasifikace AI textu podle přítomnosti citací.
+
+    Každá věta odpovědi se zařadí do jednoho bucketu:
+
+    - ``deterministic_facts`` — věty obsahující ≥1 platnou citaci
+      ``[art:<id>]`` (opora existuje v datech případu),
+    - ``ai_hypotheses`` — ostatní neprázdné věty (bez opory artefaktem →
+      nesmí se publikovat jako fakt),
+    - ``derived_conclusions`` — rezervováno pro korelační vrstvu
+      (timeline/graph/IOC; E1-3+) — zatím vždy prázdné.
+
+    Heuristika je záměrně jednoduchá a deterministická: stejný text + stejné
+    platné citace → stejná klasifikace (auditovatelnost).
+    """
+    valid = set(valid_citations)
+    facts: list[str] = []
+    hypotheses: list[str] = []
+    for sentence in _split_sentences(text):
+        if valid & set(extract_citation_ids(sentence)):
+            facts.append(sentence)
+        else:
+            hypotheses.append(sentence)
+    return {
+        "deterministic_facts": facts,
+        "derived_conclusions": [],  # rezervováno — korelační vrstva (E1-3+)
+        "ai_hypotheses": hypotheses,
+    }
 
 
 def fingerprint_messages(messages: list[dict[str, str]]) -> str:

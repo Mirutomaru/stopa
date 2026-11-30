@@ -284,13 +284,14 @@ class TestRunRoleOnCase:
     def test_explicit_ids_ordered_and_audited(self):
         db = FakeDB([_fake_artifact(f"art-{i}", f"2024-01-0{i + 1}T00:00:00") for i in range(3)])
 
+        # E1-2 — evidence vyžaduje citacní token; musí sedět na použitá ID
+        resp = json.dumps({"findings": [{"artifact_id": "art-0", "note": "zpráva [art:art-0]"}]}, ensure_ascii=False)
         call, used = run_role_on_case(
-            db, "evidence", artifact_ids=["art-2", "art-0"],
-            client=FakeClient(GOLDEN_RESPONSES["evidence"]),
+            db, "evidence", artifact_ids=["art-2", "art-0"], client=FakeClient(resp),
         )
 
         assert used == ["art-2", "art-0"]  # pořadí explicitní volby
-        assert call.payload is not None
+        assert call.payload is not None and call.grounded is True
         actions = [op["action"] for op in db.ops]
         assert actions == ["ai_role_call"]
         assert db.ops[0]["actor"] == "ai_orchestrator"

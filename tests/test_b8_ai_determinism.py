@@ -8,8 +8,8 @@
    (``ROLE_OUTPUT_TYPES``); numerická pole odmítají bool (True != 1).
 3. **Grounding citací** — citace ``[art:<id>]``/``[file:<id>]`` z textu i pole
    ``citations`` se ověřují proti ID artefaktů DB případu; role slibující
-   citace (timeline/hypothesis/report) bez validní → ``payload=None``,
-   ``grounded=False``.
+   citace (evidence/timeline/network/hypothesis/report, E1-2) bez validní →
+   ``payload=None``, ``grounded=False``.
 4. **Auditní identita** — každý záznam nese model, teplotu a SHA-256 promptu
    (reprodukce: stejný prompt + model + parametry → srovnatelná odpověď).
 
@@ -182,7 +182,15 @@ class TestFingerprintAndCitations:
     def test_requires_citation_is_promised_subset_of_roles(self):
         """Povinná citace jen u rolí, které ji v system promptu slibují."""
         assert ROLE_REQUIRES_CITATION <= set(ROLE_IDS)
-        assert ROLE_REQUIRES_CITATION == {"timeline", "hypothesis", "report"}
+        # E1-2 — povinná citace rozšířena na všech 5 role-agentů (každý system
+        # prompt slibuje [art:<id>] citaci; důkazní sada je vždy ≥1 artefakt).
+        assert ROLE_REQUIRES_CITATION == {
+            "evidence",
+            "timeline",
+            "network",
+            "hypothesis",
+            "report",
+        }
 
 
 # ════════════════════════ 4. grounding + auditní identita (služba) ═══════════
@@ -258,14 +266,34 @@ class TestCallRoleGrounding:
 
         assert call.grounded is True and call.payload is not None
 
-    def test_evidence_role_structured_reference_not_penalized(self):
-        """Evidence role odkazuje přes findings[].artifact_id — bez [art:] tokenu."""
+    def test_evidence_without_citation_ungrounded_payload_none(self):
+        """E1-2 — evidence slibuje citaci tokenem; jen findings[].artifact_id nestačí."""
         resp = _hyp({"findings": [{"artifact_id": "a-1"}]})
         client = FakeClient([resp])
 
         call = call_role("evidence", "", EV, client=client, valid_artifact_ids=["a-1"])
 
+        assert call.grounded is False and call.payload is None
+        assert call.citations == () and call.unknown_citations == ()
+
+    def test_evidence_with_citation_token_grounded(self):
+        """E1-2 — evidence s [art:] tokenem na platný artefakt → publikuje se."""
+        resp = _hyp({"findings": [{"artifact_id": "a-1", "note": "Heslo v zprávě [art:a-1]."}]})
+        client = FakeClient([resp])
+
+        call = call_role("evidence", "", EV, client=client, valid_artifact_ids=["a-1"])
+
         assert call.grounded is True and call.payload is not None
+        assert call.citations == ("a-1",)
+
+    def test_network_without_citation_ungrounded_payload_none(self):
+        """E1-2 — povinná citace u network: bez [art:] tokenu → payload=None."""
+        resp = json.dumps({"entities": [{"id": "e1"}], "edges": []})
+        client = FakeClient([resp])
+
+        call = call_role("network", "", EV, client=client, valid_artifact_ids=["a-1"])
+
+        assert call.grounded is False and call.payload is None
 
 
 class TestAuditIdentity:

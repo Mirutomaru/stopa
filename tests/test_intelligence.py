@@ -206,9 +206,11 @@ class TestOrchestrate:
         assert isinstance(res.output, MediaAnalystOutput)
 
     def test_citations_in_result(self, ctx):
-        llm = _fake_llm({"summary": "Rozpor [art:a-1] potvrzen.", "open_questions": []})
+        # E1-2 — citace musí sedět na artefakt ze snapshotu (fail-closed)
+        aid = str(ctx.sample_artifacts[0]["id"])
+        llm = _fake_llm({"summary": f"Rozpor [art:{aid}] potvrzen.", "open_questions": []})
         res = orchestrate(llm, ctx, "Shrni případ")
-        assert res.citations == ["a-1"]
+        assert res.citations == [aid]
 
     def test_invalid_output_raises(self, ctx):
         llm = _fake_llm({"wrong_field": 1})
@@ -216,12 +218,58 @@ class TestOrchestrate:
             orchestrate(llm, ctx, "Shrni případ")
 
     def test_report_analyst_citations(self, ctx):
+        # E1-2 — citace musí sedět na artefakt ze snapshotu (fail-closed)
+        aid = str(ctx.sample_artifacts[0]["id"])
         llm = _fake_llm(
-            {"sections": [{"title": "Zjištění", "content": "Rozpor [art:a-1]"}], "citations": ["a-1"]}
+            {"sections": [{"title": "Zjištění", "content": f"Rozpor [art:{aid}]"}], "citations": [aid]}
         )
         res = orchestrate(llm, ctx, "Sestav podklady pro report")
         assert isinstance(res.output, ReportAnalystOutput)
-        assert res.citations == ["a-1"]
+        assert res.citations == [aid]
+
+    # ── E1-2 — fail-closed validace citací výstupu agentů ──────────────
+
+    def test_unknown_artifact_citation_fails_closed(self, ctx):
+        """[art:<id>] neexistující ve snapshotu = halucinovaná opora."""
+        llm = _fake_llm({"summary": "Rozpor [art:ghost-9] potvrzen.", "open_questions": []})
+        with pytest.raises(OrchestrationError, match="neznámá citace"):
+            orchestrate(llm, ctx, "Shrni případ")
+
+    def test_known_artifact_citation_passes(self, ctx):
+        """[art:<id>] ze snapshotu projde (fail-closed jen neznámé)."""
+        aid = str(ctx.sample_artifacts[0]["id"])
+        llm = _fake_llm({"summary": f"Rozpor [art:{aid}] potvrzen.", "open_questions": []})
+        res = orchestrate(llm, ctx, "Shrni případ")
+        assert res.citations == [aid]
+
+    def test_file_citation_validated_against_source_ids(self, ctx):
+        """[file:<id>] se validuje proti source_ids zdroje případu."""
+        sid = str(ctx.source_ids[0])
+        llm = _fake_llm({"summary": f"Podklad v souboru [file:{sid}].", "open_questions": []})
+        res = orchestrate(llm, ctx, "Shrni případ")
+        assert res.citations == [sid]
+
+    def test_unknown_file_citation_fails_closed(self, ctx):
+        """[file:<id>] mimo source_ids = halucinovaná opora."""
+        llm = _fake_llm({"summary": "Podklad v souboru [file:nope-9].", "open_questions": []})
+        with pytest.raises(OrchestrationError, match="neznámá citace"):
+            orchestrate(llm, ctx, "Shrni případ")
+
+    def test_rag_case_chunk_citation_passes(self, ctx):
+        """RAG case chunk nesoucí [art:<id>] mimo snapshot je platnou oporou."""
+        from stopa.intelligence.rag import RagChunk, RagContext
+
+        rag = RagContext(
+            case_chunks=(
+                RagChunk(
+                    layer="case", doc_id="rag-only-1", title="t", text="…",
+                    citation="[art:rag-only-1]",
+                ),
+            )
+        )
+        llm = _fake_llm({"summary": "Rozpor [art:rag-only-1] potvrzen.", "open_questions": []})
+        res = orchestrate(llm, ctx, "Shrni případ", rag=rag)
+        assert res.citations == ["rag-only-1"]
 
 
 # ── case context (read-only snapshot) ───────────────────────────────────────

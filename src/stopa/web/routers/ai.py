@@ -60,7 +60,7 @@ def register(app, ctx) -> None:
         """
         _require("analysis.run", "ai_run", case_id=case_id)
         from stopa.data.ai_orchestrator_service import AiOrchestrationError, run_role_on_case
-        from stopa.domain.ai_orchestrator import ROLE_IDS
+        from stopa.domain.ai_orchestrator import ROLE_IDS, classify_claims
 
         if body.role not in ROLE_IDS:
             raise HTTPException(422, f"neznámá AI role {body.role!r} (očekáván jeden z {ROLE_IDS})")
@@ -86,6 +86,8 @@ def register(app, ctx) -> None:
             "citations": list(call.citations),
             "unknown_citations": list(call.unknown_citations),
             "grounded": call.grounded,
+            # E1-2 — klasifikace tvrzení (fakta vs. hypotézy) pro report/UI
+            "classification": classify_claims(call.text, call.citations),
             "model": call.model,
         }
 

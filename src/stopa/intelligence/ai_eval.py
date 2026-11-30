@@ -40,9 +40,11 @@ EVIDENCE: list[dict[str, Any]] = [
 ]
 
 #: Zlaté odpovědi per role — splňují ``ROLE_OUTPUT_SCHEMA`` (validace výstupů).
+#: E1-2 — role s povinnou citací nesou [art:<id>] token v textu výstupu
+#: (groundování proti ID z ``EVIDENCE``, viz :func:`run_gold_suite`).
 GOLDEN_RESPONSES: dict[str, str] = {
     "evidence": json.dumps(
-        {"findings": [{"artifact_id": "a1", "note": "Zpráva obsahuje heslo."}]},
+        {"findings": [{"artifact_id": "a1", "note": "Zpráva obsahuje heslo [art:a1]."}]},
         ensure_ascii=False,
     ),
     "timeline": json.dumps(
@@ -59,7 +61,9 @@ GOLDEN_RESPONSES: dict[str, str] = {
     ),
     "network": json.dumps(
         {
-            "entities": [{"id": "e1", "type": "ip", "value": "192.168.1.10"}],
+            "entities": [
+                {"id": "e1", "type": "ip", "value": "192.168.1.10", "citation": "[art:a2]"}
+            ],
             "edges": [{"src": "e1", "dst": "e2", "rel": "connects_to"}],
         },
     ),
@@ -139,14 +143,20 @@ def run_gold_suite(client: ChatClient | None = None) -> list[RoleEvalResult]:
     """Spustí zlatou suitu přes produkční cestu (``call_role``).
 
     ``ok`` per role = strukturovaný výstup prošel validací ``ROLE_OUTPUT_SCHEMA``.
+    E1-2 — gate rovněž grounduje citace: ``valid_artifact_ids`` = ID artefaktů z
+    ``EVIDENCE``, takže selže i odpověď s halucinovanou oporou (neznámá [art:]
+    citace → payload=None) u všech 5 rolí s povinnou citací.
     Deterministická: jeden pokus per role, bez živého LM Studio. Výjimka z
     volání role se chytá a hlásí (gate má reportovat, ne crashovat).
     """
     cli = client if client is not None else GoldenClient()
     results: list[RoleEvalResult] = []
+    valid_ids = [str(e["id"]) for e in EVIDENCE]  # E1-2 — grounding v gate
     for rid in ROLE_IDS:
         try:
-            call: OrchestratedCall = call_role(rid, "", EVIDENCE, client=cli)
+            call: OrchestratedCall = call_role(
+                rid, "", EVIDENCE, client=cli, valid_artifact_ids=valid_ids
+            )
         except Exception as exc:  # noqa: BLE001 — gate hlásí libovolnou chybu role
             results.append(
                 RoleEvalResult(role_id=rid, ok=False, attempts=0, tokens_out=0, error=str(exc))

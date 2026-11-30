@@ -26,6 +26,8 @@ class CaseContext:
     findings: list[dict[str, Any]] = field(default_factory=list)
     timeline_events: list[dict[str, Any]] = field(default_factory=list)
     sample_artifacts: list[dict[str, Any]] = field(default_factory=list)
+    #: E1-2 — ID všech zdrojových souborů (fail-closed validace citací [file:<id>]).
+    source_ids: tuple[str, ...] = ()
 
     def to_prompt_block(self) -> str:
         """Deterministický textový blok pro prompt (JSON, omezené délky)."""
@@ -75,8 +77,9 @@ def build_case_context(
     timeline_events = db.list_timeline_events(limit=max_timeline) or []
 
     # sample artifacts — nejnovější, jen ID/type/title/timestamp (bez details)
+    sources = list(db.list_sources(case_id))  # E1-2: source_ids pro validaci citací [file:<id>]
     arts: list[dict[str, Any]] = []
-    for src in db.list_sources(case_id):
+    for src in sources:
         for a in db.list_artifacts(source_id=src.id, limit=max_artifacts):
             d = a.model_dump(mode="json")
             arts.append(
@@ -86,6 +89,7 @@ def build_case_context(
                     "title": d.get("title"),
                     "timestamp": d.get("timestamp"),
                     "confidence": d.get("confidence"),
+                    "source_id": src.id,  # E1-2: citovatelné [file:<id>] v promptu
                 }
             )
     arts = arts[:max_artifacts]
@@ -98,4 +102,5 @@ def build_case_context(
         findings=findings,
         timeline_events=timeline_events,
         sample_artifacts=arts,
+        source_ids=tuple(src.id for src in sources),  # E1-2
     )
