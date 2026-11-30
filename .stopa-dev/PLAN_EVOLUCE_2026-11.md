@@ -40,11 +40,22 @@ bez citace → payload=None), p12 CLI/Web vlastní matching fake. Cíleně AI 12
 PII/grounding/RAG 86p/0f; FULL suite EXIT=0 5982p/2s (včetně fixu p14 CLI golden —
 reziduum E1-1). Detail: `.stopa-dev/NEXT_ACTION.md`.
 
-### E5-1 Soudní audit balíček (SWGDE/Daubert) do reportů a exportů
+### E5-1 Soudní audit balíček (SWGDE/Daubert) do reportů a exportů — **DONE**
 Nová sekce case reportu + rozšíření ZIP bundle (STP-068): verze STOPA, hash
 lockfile + SHA-256 wheel pinů, stav seal chainu, výsledek re-hashe, přehled
 parserů s C3/diferenciální validací, výpis audit_log. Soubory:
 `domain/report.py`, `presentation/case_report.py`, `cli/commands/export.py`.
+
+**DONE 2026-11-30 (`7c1bdcd`)** — čistá domain vrstva `domain/court_audit.py`
+(build_court_audit_section: environment blok s nezávislým flagem environment_complete;
+celkový verdikt = 4 fail-closed prvky — audit hash chain + HMAC pečeti + seal chain +
+integrity checkpoints, chybějící prvek ≠ OK; přehled parserů C3/diferenciální validace +
+audit_log výpis; deterministický digest SHA-256) + presentation I/O adaptér
+`presentation/court_audit.py`; report sekce 21 „Soudní audit" (cs/en i18n, None =
+„nenaplněno"); STP-068 ZIP bundle nese {case}_court_audit.json (extra_files parametr
+to_zip_bundle BC-safe). +20 testů tests/test_e5_court_audit.py; cílené brány 20/20 +
+149p + b11 8p + p14/p48 25p EXIT=0, ruff clean, pyright 0 errorů. FULL suite EXIT=0
+6020p/2s. Detail: `.stopa-dev/NEXT_ACTION.md`.
 
 ### E1-3 Odvozené závěry (`derived_conclusions`) — **DONE**
 Deterministický detektor v `classify_claims()` (domain/ai_orchestrator.py):
@@ -122,5 +133,5 @@ egress záruky nesmí klesnout).
 | E1-1 | DONE 2026-11-30 | `8437af6` | B8+p48+P12 cíleně 98p/0f, ruff clean, p48 golden jen ai-run |
 | E1-2 | DONE 2026-11-30 | `0d2feb4` | cíleně AI 121p/0f + PII/gr/RAG 86p/0f, ruff clean; FULL EXIT=0 5982p/2s (+ fix p14 golden) |
 | E1-3 | DONE 2026-11-30 | `71a88a6` | B8+p12+h1 cíleně 84p/0f, ruff clean; except+pass review 13/13 odůvodněno (H1 guard) |
-| E5-1 | TODO | — | — |
+| E5-1 | DONE 2026-11-30 | `7c1bdcd` | +20 testů, cíleně 20/20+149p+b11 8p+p14/p48 25p EXIT=0, ruff clean; FULL EXIT=0 6020p/2s |
 | E2-1…E4-3 | TODO (fáze 2/3) | — | — |

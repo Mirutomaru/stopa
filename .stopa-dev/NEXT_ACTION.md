@@ -36,7 +36,22 @@ záznamů (detail v PLAN_EVOLUCE E1-3).
 všech 15 položek B1–B12 + H1–H3 ověřeno hotových na HEAD `e4f2bc1` — žádná nová
 P0/P1/P2 mezera; detail s důkazy v `.stopa-dev/PLAN_BACKLOG_2026-11.md` (sekce A1).
 
-**START = E5-1 soudní audit balíček (SWGDE/Daubert) do reportů a exportů.** Předtím:
+**DONE E5-1** (`7c1bdcd`) — soudní audit balíček SWGDE/Daubert do reportů a
+exportů: nová čistá domain vrstva `domain/court_audit.py` (build_court_audit_section:
+environment = verze STOPA + fingerprint hash lockfile + SHA-256 wheel piny se
+samostatným flagem environment_complete; pečetění — 0 pečetí = explicitní all_ok=None,
+nový case projde jako „ještě nepečetěný"; stav seal chainu (None = neověřeno); audit
+hash chaining + integrity checkpoints — celkový verdikt ok vyžaduje všech 4 fail-closed
+prvky, žádné tiché OK; přehled parserů C3/diferenciální validace + výpis audit_log;
+deterministický digest SHA-256) + presentation I/O adaptér `presentation/court_audit.py`;
+report sekce 21 „Soudní audit" (cs/en i18n, None = „nenaplněno"); STP-068 ZIP bundle
+nese navíc {case}_court_audit.json (to_zip_bundle extra_files BC-safe — default None =
+legacy tvar). +20 testů tests/test_e5_court_audit.py; cílené brány: nová suite 20/20 +
+report/export/bundle/H2-H3/p05/stp022 = 149p + b11 i18n parita 8p + p14 CLI surface &
+p48 i18n = 25p — vše EXIT=0; ruff clean; pyright 0 errorů. FULL suite **EXIT=0 — 6020
+passed / 2 skipped**.
+
+**START = E2-1 benchmark brána pro 3 velikosti případů (fáze 2 EVOLUCE).** Předtím:
 # NEJBLIŽŠÍ AKCE — STOPA (2026-11-28, RELEASE 2.8 POST-RELEASE VLNA 37 / STP-081)
 
 ## Hotovo právě teď: **RELEASE 2.8 post-release — vlna 37 / STP-081 = Apache/Nginx combined access log parser + reference varianta apache_combined (§7)**
