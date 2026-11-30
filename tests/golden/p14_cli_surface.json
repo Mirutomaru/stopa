@@ -40,6 +40,7 @@
   },
   "ai-run": {
     "opts": [
+      "--allow-unknown-citations",
       "--artifact",
       "--help",
       "--json",
