@@ -65,7 +65,13 @@ levnější suite (timeout 600 s). Testy: nová tests/test_e2_benchmark_cases.py
 (determinismus stromů byte-identicky, ingest/query small ground truth, RAM osa brány,
 dispatch suite=cases) + rozšířeny STP-043/044; cíleně E2+STP-043 34p/0f EXIT=0 +
 STP-044 e2e 6p EXIT=0, ruff clean. FULL suite **EXIT=0 — 6032 passed /
-2 skipped**. CI TBD.
+2 skipped** (před fixem flaku). CI run `46508565997` (push `dad5e6e..f841c86`) =
+RED 9/11 — jediné selhání: self-comparison REGRESIE[p95] parser.email_mbox +55 %
+(cross-run agregace P95 ≈ nejhorší běh u malého N). Fix `511ff1f`: cross-run
+P95 = medián per-běh P95 (RAM osa max bez změny; produkční runs=1 bez vlivu)
++ nový STP-043 test agregace. CI run `46513308894` = success 11/11; FULL suite
+po fixu **EXIT=0 — 6033 passed / 2 skipped**. → **Uzavřeno end-to-end:**
+push EVOLUCE fáze 2 `dad5e6e..511ff1f` (C1 kód, C2 devos `f841c86`, CI fix `511ff1f`).
 
 **START = E2-2 SQLite dávkovaný ingest (fáze 2 EVOLUCE).** Předtím:
 # NEJBLIŽŠÍ AKCE — STOPA (2026-11-28, RELEASE 2.8 POST-RELEASE VLNA 37 / STP-081)

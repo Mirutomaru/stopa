@@ -146,5 +146,5 @@ egress záruky nesmí klesnout).
 | E1-2 | DONE 2026-11-30 | `0d2feb4` | cíleně AI 121p/0f + PII/gr/RAG 86p/0f, ruff clean; FULL EXIT=0 5982p/2s (+ fix p14 golden) |
 | E1-3 | DONE 2026-11-30 | `71a88a6` | B8+p12+h1 cíleně 84p/0f, ruff clean; except+pass review 13/13 odůvodněno (H1 guard) |
 | E5-1 | DONE 2026-11-30 | `7c1bdcd` | +20 testů, cíleně 20/20+149p+b11 8p+p14/p48 25p EXIT=0, ruff clean; FULL EXIT=0 6020p/2s |
-| E2-1 | DONE 2026-11-30 | `dad5e6e` | cíleně E2+STP-043 34p/0f + STP-044 e2e 6p EXIT=0, ruff clean; FULL EXIT=0 6032p/2s |
+| E2-1 | DONE 2026-11-30 | `dad5e6e` (fix `511ff1f`) | cíleně E2+STP-043 34p/0f + STP-044 e2e 6p EXIT=0, ruff clean; FULL EXIT=0 6032p/2s |
 | E2-2…E4-3 | TODO (fáze 2/3) | — | — |
