@@ -73,7 +73,36 @@ P95 = medián per-běh P95 (RAM osa max bez změny; produkční runs=1 bez vlivu
 po fixu **EXIT=0 — 6033 passed / 2 skipped**. → **Uzavřeno end-to-end:**
 push EVOLUCE fáze 2 `dad5e6e..511ff1f` (C1 kód, C2 devos `f841c86`, CI fix `511ff1f`).
 
-**START = E2-2 SQLite dávkovaný ingest (fáze 2 EVOLUCE).** Předtím:
+**DONE E2-2** (`9c73efb`) — SQLite dávkovaný ingest (fáze 2 EVOLUCE): měření
+před refaktorem na deterministických case stromech (počítání conn.commit() přes
+connect factory shim) — medium case 480 artifactů → **509 commitů** (~1 commit
+na artifact), large case 1440 → **1493**; lokální NVMe fsync ≈ zdarma, ale
+commit storm = čistý fsync overhead na pomalejším I/O (vnější média, CI).
+Refaktor: sdílené SQL konstanty + konstruktor řádku pro single i batch cestu
+(`_ARTIFACT_INSERT_SQL`/`_TIMELINE_INSERT_SQL`, `_artifact_row()`/`_timeline_row()`)
+— cesty zapisují identické řádky; `replace_artifacts_for_file` = executemany s
+validací PŘED zápisem + volitelný commit (default True = BC);
+`add_timeline_event(commit=True)` (BC F6.1 — test_f61_timesketch zavírá DB bez
+explicitního commitu) + nový dávkovaný `add_timeline_events(events)`
+(executemany) se sdíleným `_timeline_event_payload()` = parita WS payloadů F4.2
+single vs batch; pipeline `_apply_work` = jedna transakce na soubor (file řádek
++ artifacty + timeline události → 1 commit místo O(artifactů)) — inline
+aktualizace anomaly_ctx zachována (BC detekce: následující artifact vidí
+timestamps předchozích). Po refaktoru small case pipeline = **12 commitů**
+(dříve ~164+ pro 160 artefaktů) — strukturální pin v testu. Nové
+tests/test_e22_batch_ingest.py (11 testů): ekvivalence dat single vs batch, BC
+commit sémantika + odložený commit (READ COMMITTED), parita WS payloadů,
+strukturální pin per-file commitů (commits < artifacts/2 a ≤ files+30),
+idempotentní re-ingest. Cílená regresní baterie 14 souborů (všichni volající
+add_timeline_event / replace_artifacts_for_file + F4.2 WS + F6.1 BC) **311
+passed EXIT=0**; ruff clean; pyright delta **+2** (mixin atributy v batch
+metodě — stejný systémový pattern jako existující 33 errorů na dotčených
+souborech, strukturální fix = Protocol mimo scope E2-2); schema v29 beze změny.
+FULL suite **EXIT=0 — 6044 passed / 2 skipped**.
+
+→ **CI TBD** (push `9c73efb..` C1+C2 — monitor běží).
+
+**START = E2-3 DuckDB hot path (fáze 2 EVOLUCE).** Předtím:
 # NEJBLIŽŠÍ AKCE — STOPA (2026-11-28, RELEASE 2.8 POST-RELEASE VLNA 37 / STP-081)
 
 ## Hotovo právě teď: **RELEASE 2.8 post-release — vlna 37 / STP-081 = Apache/Nginx combined access log parser + reference varianta apache_combined (§7)**

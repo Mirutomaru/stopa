@@ -102,6 +102,17 @@ FULL suite EXIT=0 6032p/2s. Detail: `.stopa-dev/NEXT_ACTION.md`.
 `add` (měřit nejdřív — žádné slepé refaktory; schema v29 beze změny, pokud
 nedojde měřitelný přínos).
 
+**DONE 2026-11-30 (`9c73efb`)** — měření před refaktorem: medium case
+480 artifactů → 509 commitů, large 1440 → 1493 (commit storm = fsync overhead na
+pomalejším I/O). Refaktor: sdílené SQL + konstruktor řádku pro single i batch cestu,
+`replace_artifacts_for_file` executemany s validací před zápisem (+ volitelný commit, BC
+default True), `add_timeline_events()` dávkovaný insert se sdíleným WS payload helperem
+(parita F4.2), pipeline = jedna transakce na soubor (po refaktoru small case 12 commitů
+místo ~164+). Nové tests/test_e22_batch_ingest.py (11 testů: ekvivalence single vs batch,
+BC commit, odložený commit, WS parita, strukturální pin per-file commitů, re-ingest);
+cíleně 311p/0f EXIT=0, ruff clean. FULL suite EXIT=0 6044p/2s.
+Detail: `.stopa-dev/NEXT_ACTION.md`.
+
 ### E2-3 DuckDB hot path: ověřit ATTACH bez kopírování; staleness signatura je
 už O(1) (mtime_ns+size main+WAL) — optimalizovat jen při naměřené bariéře.
 
@@ -147,4 +158,5 @@ egress záruky nesmí klesnout).
 | E1-3 | DONE 2026-11-30 | `71a88a6` | B8+p12+h1 cíleně 84p/0f, ruff clean; except+pass review 13/13 odůvodněno (H1 guard) |
 | E5-1 | DONE 2026-11-30 | `7c1bdcd` | +20 testů, cíleně 20/20+149p+b11 8p+p14/p48 25p EXIT=0, ruff clean; FULL EXIT=0 6020p/2s |
 | E2-1 | DONE 2026-11-30 | `dad5e6e` (fix `511ff1f`) | cíleně E2+STP-043 34p/0f + STP-044 e2e 6p EXIT=0, ruff clean; FULL EXIT=0 6032p/2s |
-| E2-2…E4-3 | TODO (fáze 2/3) | — | — |
+| E2-2 | DONE 2026-11-30 | `9c73efb` | cíleně 311p/0f EXIT=0, ruff clean; FULL EXIT=0 6044p/2s |
+| E2-3…E4-3 | TODO (fáze 2/3) | — | — |
