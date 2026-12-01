@@ -385,6 +385,22 @@ def test_scaffold_generated_module_passes_contract(tmp_path: Path) -> None:
     assert rec.complete is True, list(rec.violations)
 
 
+def test_scaffold_registry_import_matches_module_def(tmp_path: Path) -> None:
+    """Jméno extractor funkce v registry importu = def v generovaném modulu (E4-2)."""
+    root = _make_fixture_root(tmp_path)
+    np_mod = _load_scaffold()
+    touched = np_mod.scaffold("demo_fmt", root)
+    reg = (root / "src" / "stopa" / "pipeline" / "registry.py").read_text(encoding="utf-8")
+    imp_line = next(
+        ln for ln in reg.splitlines() if "import extract_" in ln and "demo_fmt" in ln
+    )
+    imported_name = imp_line.split(" import ", 1)[1].strip()
+    mod = touched["parser_module"].read_text(encoding="utf-8")
+    assert f"def {imported_name}(" in mod, (
+        f"registry importuje {imported_name!r}, ale generovaný modul ji nedefinuje"
+    )
+
+
 def test_scaffold_duplicate_id_fails(tmp_path: Path) -> None:
     root = _make_fixture_root(tmp_path)
     np_mod = _load_scaffold()

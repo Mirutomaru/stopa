@@ -56,7 +56,7 @@ MAX_EVENTS_PER_FILE = 10_000
 # ── Detekce ────────────────────────────────────────────────────────
 
 
-def is__ID__file(name: str, head: bytes) -> bool:
+def is___ID___file(name: str, head: bytes) -> bool:
     """Detekce podle jména + obsahu (fail-closed)."""
     # TODO: klíčová slova v názvu + signatura v hlavičce (head)
     return False  # noqa: RET505 — scaffold placeholder
@@ -108,11 +108,11 @@ def build___ID___artifacts(records: list[__CLASS__Record]) -> list[Artifact]:
 
 # ── Pipeline entry point (defenzivní: výjimka nesmí dojít do pipeline) ───────
 
-def extract__ID___artifacts(path: Path) -> list[Artifact]:
+def extract___ID___artifacts(path: Path) -> list[Artifact]:
     """Pipeline entry — detekce + parse + stavba; chyba → log + []."""
     try:
         head = path.read_bytes()[:4096]  # TODO: velikost hlavičky dle formátu
-        if not is__ID__file(path.name.lower(), head):
+        if not is___ID___file(path.name.lower(), head):
             return []
         records = parse___ID___text(path.read_bytes())
     except (OSError, ValueError) as e:  # noqa: BLE001 — defenzivní entry point
@@ -194,7 +194,7 @@ C3_RECORD_TEMPLATE = '''    # E4-2 scaffold — __ID__ (doplňte formáty + limi
         limitations=(
             "detekce name-based (TODO: klíčová slova + head signatura)",
         ),
-        test_files=("tests/test__ID___extract.py",),
+        test_files=("tests/test___ID___extract.py",),
     ),
 '''
 
