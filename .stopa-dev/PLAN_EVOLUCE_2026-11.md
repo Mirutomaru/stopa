@@ -145,7 +145,19 @@ Detail: `.stopa-dev/NEXT_ACTION.md`.
 
 ### E4-1 Parser health dashboard: `stopa parser-health` = C3 status + pokrytí
 diferenciálními testy + stáří vzorků/testů per parser (agregace zlatého povrchu
-p14 + diffref registru).
+p14 + diffref registru) — **DONE**
+Nový top-level podpříkaz agreguje P0-4 validační lab o stáří: `sample_age_days`
+z reference datasetu (manifest-driven pincované vzorky, oba tvary; fallback fs
+mtime), injectable „now“ → offline determinismus.
+
+**DONE 2026-12-01 (`eecf582`)** — čistá doména `domain/parser_health.py` + I/O
+service `data/parser_health_service.py`; souhrn s počty validace/diff, dataset
+coverage %, max/avg stáří testů a vzorků + nejstarší parser (deterministický
+tie-break menším ID); goldeny p14_cli_surface (+1 záznam) a p48_cli_help_cs
+regenerovány buildery testů; i18n cli.h.362/363 cs+en. 17 nových testů (doména /
+service tmp anchor s řízeným utime / CLI monkeypatch); cíleně e41+p04+p14+p48+b7
+= 76p EXIT=0, ruff clean; CI run 46645225802 success 11/11. FULL suite EXIT=0
+6096p/2s (+17). Detail: `.stopa-dev/NEXT_ACTION.md`.
 
 ### E4-2 Harness/template pro nové parsery: scaffold + CI brána — nový/upravený
 parser musí deklarovat C3 validaci, zápis provenance (`lineage_events`) a
@@ -184,4 +196,5 @@ egress záruky nesmí klesnout).
 | E2-2 | DONE 2026-11-30 | `9c73efb` | cíleně 311p/0f EXIT=0, ruff clean; FULL EXIT=0 6044p/2s |
 | E2-3 | DONE 2026-12-01 | `30ab481` | cíleně E2-3+F2.2+F2.3 63p/0f EXIT=0, ruff clean; FULL EXIT=0 6055p/2s |
 | E2-4 | DONE 2026-12-01 | `5689499..95bde37` | parity 24/24 v CI rust-parity; subset 356p EXIT=0, ruff clean; FULL EXIT=0 6079p/2s |
-| E4-1…E4-3 | TODO (fáze 3/4) | — | — |
+| E4-1 | DONE 2026-12-01 | `eecf582` | 17 nových testů, cíleně e41+p04+p14+p48+b7 = 76p EXIT=0, ruff clean; FULL EXIT=0 6096p/2s |
+| E4-2…E4-3 | TODO (fáze 3/4) | — | — |
