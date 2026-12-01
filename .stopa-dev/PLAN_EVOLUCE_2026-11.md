@@ -161,7 +161,21 @@ service tmp anchor s řízeným utime / CLI monkeypatch); cíleně e41+p04+p14+p
 
 ### E4-2 Harness/template pro nové parsery: scaffold + CI brána — nový/upravený
 parser musí deklarovat C3 validaci, zápis provenance (`lineage_events`) a
-deterministické zlaté testy (schema drift ochrana).
+deterministické zlaté testy (schema drift ochrana). — **DONE**
+
+**DONE 2026-12-01 (`9a99314` + fix `0e062a6`)** — kontrakt per parser: C3 deklarace
+(test soubory existují + obsahují ≥1 def test_), provenance (parser_version u každého
+Artifact, AST check po rodině = entry modul + tranzitivní stopa.artifacts.* importy i lazy,
+fail-closed unie), unie 8 quality kategorií = deterministické zlaté testy. Čistá doména
+`domain/parser_contract.py` + service `data/parser_contract_service.py`; CLI
+`stopa parser-contract` (text/json, --fail-below, exit 0/1/2); scaffold
+`scripts/new_parser.py <id>` (parser modul + zlaté testy se 8 markery + registry + C3 záznam,
+fail-closed kotvy tolerantní ke koncovým komentářům). CI brána in-suite: complete_pct == 100
+na živém repo. Provenance retrofit 6 legacy modulů / 17 Artifact() míst; i18n cli.h.364/365;
+goldeny p14/p48 regen (114 cest). Živé repo 81/81 (100 %); E2E scaffold na kopii reálného
+repo → parser-contract 82/82 od prvního commitu. 29 nových testů tests/test_e42_parser_contract.py;
+cíleně e42+p14+p48+b7+retrofit+quality+lineage = 354p EXIT=0, ruff clean; CI run 46728262220
+success 11/11. FULL suite EXIT=0 — 6125 passed / 2 skipped (+29). Detail: `.stopa-dev/NEXT_ACTION.md`.
 
 ## Fáze 3 — SPA UX + konektory
 
@@ -197,4 +211,5 @@ egress záruky nesmí klesnout).
 | E2-3 | DONE 2026-12-01 | `30ab481` | cíleně E2-3+F2.2+F2.3 63p/0f EXIT=0, ruff clean; FULL EXIT=0 6055p/2s |
 | E2-4 | DONE 2026-12-01 | `5689499..95bde37` | parity 24/24 v CI rust-parity; subset 356p EXIT=0, ruff clean; FULL EXIT=0 6079p/2s |
 | E4-1 | DONE 2026-12-01 | `eecf582` | 17 nových testů, cíleně e41+p04+p14+p48+b7 = 76p EXIT=0, ruff clean; FULL EXIT=0 6096p/2s |
-| E4-2…E4-3 | TODO (fáze 3/4) | — | — |
+| E4-2 | DONE 2026-12-01 | `9a99314` (fix `0e062a6`) | 29 nových testů, cíleně e42+… = 354p EXIT=0, ruff clean; FULL EXIT=0 6125p/2s (+29) |
+| E4-3 | TODO (fáze 3) | — | — |
