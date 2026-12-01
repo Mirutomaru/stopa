@@ -102,7 +102,29 @@ FULL suite **EXIT=0 — 6044 passed / 2 skipped**.
 
 → **Uzavřeno end-to-end:** push EVOLUCE fáze 2 `9c73efb..d2cb27c` (C1 kód, C2 devos) → CI run `46534405545` = success 11/11. START = E2-3 DuckDB hot path (fáze 2 EVOLUCE).
 
-**START = E2-3 DuckDB hot path (fáze 2 EVOLUCE).** Předtím:
+**DONE E2-3** (`30ab481`) — DuckDB hot path (fáze 2 EVOLUCE): naměřená bariéra na
+500k událostí = trvalý stale loop u WAL case DB — RW `ATTACH (TYPE SQLITE)`
+tvořil transientní `-wal`(0 B)+`-shm` během readů materiálování, O(1) staleness
+signatura se v `refresh()` spočítala v tom okně a pak se trvale neshodovala s live
+stavem → KAŽDÉ status()/OLAP query spouštělo full re-materiálování (~0.35 s/call
+@ 500k, lineární škálování ~7 s/status() na AK škále 10M); web analytický
+endpoint dělá 3–4× `_is_fresh()`/request → několik full re-skenů na request.
+Fix: `ATTACH ... (TYPE SQLITE, READ_ONLY)` — čtenář main nemění a sidecary
+zůstanou stabilní; `DETACH` legacy aliasu před reattachem normalizuje staré
+`.duckdb` store s legacy RW ATTACH; `drop_case_analytics()` navíc unlinkne interní DuckDB 2.x
+WAL (`.duckdb.wal` — osiřelý WAL po crashu nedorazil next open/recovery). Nové
+tests/test_e23_duckdb_hotpath.py (11 testů, deterministické bez časových brán):
+ATTACH bez kopie case DB, O(1) signatura + WAL sémantika, stabilita sidecarů při
+opakovaných OLAP čteních, normalizace legacy aliasu, drop cleanup store+WAL a
+deterministická regrese 20k WAL case DB přes spy na volání `refresh()` — před fixem
+RED („status() spustil 4× full re-materiálování"), po fixu právě jeden refresh
+(ověřeno 3/3 běhy obě strany). Cílené E2-3+F2.2 BC+F2.3 dedupe **63 passed
+EXIT=0**; ruff clean; schema v29 beze změny (DuckDB = odvozený read-only store,
+přes `pytest.importorskip`). FULL suite **EXIT=0 — 6055 passed / 2 skipped**.
+
+→ **CI TBD** (push `30ab481..` C1+C2 — monitor běží).
+
+**START = E2-4 Přesun CPU-náročných operací do Rust core (fáze 2 EVOLUCE).** Předtím:
 # NEJBLIŽŠÍ AKCE — STOPA (2026-11-28, RELEASE 2.8 POST-RELEASE VLNA 37 / STP-081)
 
 ## Hotovo právě teď: **RELEASE 2.8 post-release — vlna 37 / STP-081 = Apache/Nginx combined access log parser + reference varianta apache_combined (§7)**

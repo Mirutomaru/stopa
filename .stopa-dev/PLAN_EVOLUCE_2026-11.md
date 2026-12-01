@@ -116,6 +116,15 @@ Detail: `.stopa-dev/NEXT_ACTION.md`.
 ### E2-3 DuckDB hot path: ověřit ATTACH bez kopírování; staleness signatura je
 už O(1) (mtime_ns+size main+WAL) — optimalizovat jen při naměřené bariéře.
 
+**DONE 2026-12-01 (`30ab481`)** — naměřená bariéra = trvalý stale loop u
+WAL case DB (RW ATTACH → transientní -wal/-shm během materiálování → každé status()/
+OLAP query spouštělo full re-materiálování ~0.35 s/call @ 500k). Fix: RO ATTACH +
+DETACH legacy aliasu (normalizace starých store); drop_case_analytics() unlinkne
+interní DuckDB WAL. Nové tests/test_e23_duckdb_hotpath.py (11 testů, deterministická
+regrese přes refresh-count spy — před fixem RED 3/3); cíleně E2-3+F2.2+F2.3 63p/0f
+EXIT=0, ruff clean. FULL suite EXIT=0 6055p/2s.
+Detail: `.stopa-dev/NEXT_ACTION.md`.
+
 ### E2-4 Přesun CPU-náročných operací do Rust core (kandidáti: access_log /
 prefetch parsování, agregace skenů) — pouze s měřitelným přínosem + parity
 testy Python vs Rust.
@@ -159,4 +168,5 @@ egress záruky nesmí klesnout).
 | E5-1 | DONE 2026-11-30 | `7c1bdcd` | +20 testů, cíleně 20/20+149p+b11 8p+p14/p48 25p EXIT=0, ruff clean; FULL EXIT=0 6020p/2s |
 | E2-1 | DONE 2026-11-30 | `dad5e6e` (fix `511ff1f`) | cíleně E2+STP-043 34p/0f + STP-044 e2e 6p EXIT=0, ruff clean; FULL EXIT=0 6032p/2s |
 | E2-2 | DONE 2026-11-30 | `9c73efb` | cíleně 311p/0f EXIT=0, ruff clean; FULL EXIT=0 6044p/2s |
-| E2-3…E4-3 | TODO (fáze 2/3) | — | — |
+| E2-3 | DONE 2026-12-01 | `30ab481` | cíleně E2-3+F2.2+F2.3 63p/0f EXIT=0, ruff clean; FULL EXIT=0 6055p/2s |
+| E2-4…E4-3 | TODO (fáze 2/3) | — | — |
