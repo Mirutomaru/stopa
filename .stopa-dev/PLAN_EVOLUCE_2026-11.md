@@ -129,6 +129,20 @@ Detail: `.stopa-dev/NEXT_ACTION.md`.
 prefetch parsování, agregace skenů) — pouze s měřitelným přínosem + parity
 testy Python vs Rust.
 
+**DONE 2026-12-01 (`5689499..95bde37`)** — Rust fast path v `stopa_core` (PyO3) pro
+access_log + win_prefetch parsování, Python reference jako fallback (facáda
+`stopa.core.rust_core`, ValueError propaguje / generic Exception → None). CPython parity:
+explicitní ISSPACE třídy + py_split (`str.split()`), splitlines separátory, proleptický
+gregoriánský kalendář (timegm incl. year-0 zpráva a Feb 31 overflow), FILETIME→ISO
+datetime.max hranice, UTF-8 „replace" stavový automat, Huffman descent po alokaci uzlu;
+perf fixy: split_lines bez .collect() + ASCII fast path decode. Výkon best-of: access_log
+**2.3x/1.8x/1.5x** (2k/10k/50k řádek), win_prefetch **83.5x** (AK škála ×10: 9.4 s → 0.1 s),
+AK agregace **2.2x**. Nové tests/test_e24_rust_parsers.py (24 diferencíálních parity testů,
+CI rust-parity job — lazy Artifact import drží parse cesty bez pydanticu v `--no-deps` venv);
+cíleně e24+access_log+e6 = 92p/0f EXIT=0, regresní subset 356p/0f EXIT=0, ruff clean;
+cargo fmt/clippy čistě (jen F2.x). FULL suite EXIT=0 6079p/2s.
+Detail: `.stopa-dev/NEXT_ACTION.md`.
+
 ### E4-1 Parser health dashboard: `stopa parser-health` = C3 status + pokrytí
 diferenciálními testy + stáří vzorků/testů per parser (agregace zlatého povrchu
 p14 + diffref registru).
@@ -169,4 +183,5 @@ egress záruky nesmí klesnout).
 | E2-1 | DONE 2026-11-30 | `dad5e6e` (fix `511ff1f`) | cíleně E2+STP-043 34p/0f + STP-044 e2e 6p EXIT=0, ruff clean; FULL EXIT=0 6032p/2s |
 | E2-2 | DONE 2026-11-30 | `9c73efb` | cíleně 311p/0f EXIT=0, ruff clean; FULL EXIT=0 6044p/2s |
 | E2-3 | DONE 2026-12-01 | `30ab481` | cíleně E2-3+F2.2+F2.3 63p/0f EXIT=0, ruff clean; FULL EXIT=0 6055p/2s |
-| E2-4…E4-3 | TODO (fáze 2/3) | — | — |
+| E2-4 | DONE 2026-12-01 | `5689499..95bde37` | parity 24/24 v CI rust-parity; subset 356p EXIT=0, ruff clean; FULL EXIT=0 6079p/2s |
+| E4-1…E4-3 | TODO (fáze 3/4) | — | — |

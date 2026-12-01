@@ -124,7 +124,21 @@ přes `pytest.importorskip`). FULL suite **EXIT=0 — 6055 passed / 2 skipped**.
 
 → **Uzavřeno end-to-end:** push EVOLUCE fáze 2 `30ab481..13be117` (C1 kód, C2 devos) → CI run `46550389016` = success 11/11. START = E2-4 Přesun CPU-náročných operací do Rust core (fáze 2 EVOLUCE).
 
-**START = E2-4 Přesun CPU-náročných operací do Rust core (fáze 2 EVOLUCE).** Předtím:
+**DONE E2-4** (`5689499`+`95bde37`) — Přesun CPU-náročných operací do Rust core (fáze 2 EVOLUCE):
+Rust fast path v `stopa_core` (PyO3) pro `parse_access_log_text` + `parse_prefetch`,
+Python referenční cesta jako fallback (facáda `stopa.core.rust_core.parse_access_log/parse_prefetch`;
+ValueError se propaguje pro zprávu parity, generic Exception → None). CPython parity: explicitní ISSPACE třídy
++ vlastní py_split (`str.split()` semantika), splitlines separátory + trailing segment, proleptický gregoriánský
+kalendář (timegm bez validace hh/mi/ss; rok „0000" → ValueError `year 0 is out of range`; Feb 31 přeteče do března),
+FILETIME→ISO s hranicí datetime.max (po dělení ticků deseti), UTF-8 „replace" stavový automat,
+UTF-16LE odd trailing byte → U+FFFD, Huffman descent přečte nový uzel po alokaci. Perf fixy: split_lines bez .collect()
+(~90 MB alokace u velkých souborů) + ASCII fast path v decode. Výkon best-of na stejném corpusu: access_log **2.3x/1.8x/1.5x** (2k/10k/50k řádek — 50k anomálie vyřešena, dříve 0.5x), win_prefetch MAM/XPress/Huffman/SCCA
+**83.5x** (AK škála ×10: 9.4 s → 0.1 s), AK agregace **2.2x** (58 360 událostí, 147 ms → 68 ms). Nové tests/test_e24_rust_parsers.py
+(24 diferencíálních parity testů) přidáno do CI rust-parity jobu — lazy Artifact import drží parse cesty bez pydanticu v `--no-deps` venv (C1b fix po run 46630441962). Regresní subset **356 passed EXIT=0**; cíleně e24+access_log+e6 = 92p/0f; ruff clean; cargo fmt/clippy čistě (jen existující F2.x varování). FULL suite **EXIT=0 — 6079 passed / 2 skipped** (+24 = nové parity testy, baseline 6055p/2s).
+
+→ **Uzavřeno end-to-end:** push EVOLUCE fáze 2 `a427460..95bde37` (C1 kód + C1b CI fix) + tento devos commit → CI run `46636399632` = success 11/11. START = E4-1 Parser health dashboard (fáze 4 EVOLUCE).
+
+**START = E4-1 Parser health dashboard (`stopa parser-health`, fáze 4 EVOLUCE).** Předtím:
 # NEJBLIŽŠÍ AKCE — STOPA (2026-11-28, RELEASE 2.8 POST-RELEASE VLNA 37 / STP-081)
 
 ## Hotovo právě teď: **RELEASE 2.8 post-release — vlna 37 / STP-081 = Apache/Nginx combined access log parser + reference varianta apache_combined (§7)**
