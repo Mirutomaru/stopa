@@ -366,5 +366,7 @@
   "cli.h.360": "referenční manifest JSON pro auto-režim: dotazy, join keys, identifikátor reference a (volitelně) SHA-256 pin vstupu",
   "cli.h.361": "povolí neznámé citace [art:<id>] (výstup se nezahazuje; výchozí je striktní fail-closed)",
   "cli.h.362": "E4-1 Parser health dashboard — C3 status + diff pokrytí + stáří testů/vzorků per parser",
-  "cli.h.363": "stopa parser-health --format json   # E4-1 — health celé parserové sady (C3 registry + diffref datasety + stáří vzorků/testů)"
+  "cli.h.363": "stopa parser-health --format json   # E4-1 — health celé parserové sady (C3 registry + diffref datasety + stáří vzorků/testů)",
+  "cli.h.364": "E4-2 Parser kontrakt — C3 deklarace + provenance (parser_version u Artifact) + deterministické zlaté testy per parser",
+  "cli.h.365": "stopa parser-contract --format json   # E4-2 — kontrakt celé parserové sady (C3 registry + provenance + 8 quality kategorií)"
 }

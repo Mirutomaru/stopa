@@ -366,5 +366,7 @@
   "cli.h.360": "reference JSON manifest for auto-mode: queries, join keys, reference tool ID and (optionally) SHA-256 input pin",
   "cli.h.361": "allow unknown citations [art:<id>] without failing the run (strict fail-closed by default)",
   "cli.h.362": "E4-1 Parser health dashboard — C3 status + differential coverage + test/sample age per parser",
-  "cli.h.363": "stopa parser-health --format json   # E4-1 — full parser suite health (C3 registry + diffref datasets + sample/test age)"
+  "cli.h.363": "stopa parser-health --format json   # E4-1 — full parser suite health (C3 registry + diffref datasets + sample/test age)",
+  "cli.h.364": "E4-2 Parser contract — C3 declaration + provenance (parser_version on Artifact) + deterministic golden tests per parser",
+  "cli.h.365": "stopa parser-contract --format json   # E4-2 — full parser suite contract (C3 registry + provenance + 8 quality categories)"
 }

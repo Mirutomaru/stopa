@@ -424,4 +424,47 @@ def cmd_reparse(args: argparse.Namespace) -> int:
         db.close()
 
 
+# ── E4-2 — Parser kontrakt (C3 deklarace + provenance + zlaté testy) ──────────
+
+
+def cmd_parser_contract(args: argparse.Namespace) -> int:
+    """E4-2 parser kontrakt — každý parser: C3 deklarace, provenance, zlaté testy.
+
+    Kontrakt EVOLUCE fáze 4: nový/upravený parser musí deklarovat C3 validaci,
+    nést provenance (parser_version u každého Artifact → lineage event detaily)
+    a mít deterministické zlaté testy (8 quality kategorií = schema drift ochrana).
+    Nevyžaduje case DB (registry level).
+    Exit: 0 = OK; 1 = chyba; 2 = --fail-below a complete_pct pod prahem.
+    """
+    json_mode = getattr(args, "json", False) or getattr(args, "format", None) == "json"
+
+    from stopa.data.parser_contract_service import ContractServiceError, load_parser_contract
+
+    try:
+        report = load_parser_contract()
+    except (ContractServiceError, Exception) as e:  # noqa: BLE001 — CLI hrana (log + exit kód)
+        if json_mode:
+            print(json.dumps({"error": str(e)}, ensure_ascii=False))
+        else:
+            print(f"Chyba stavby kontraktového reportu: {e}")
+        return 1
+
+    threshold = getattr(args, "fail_below", None)
+    if not json_mode:
+        print(
+            f"E4-2 parser kontrakt — {report['complete_count']}/{report['count']} "
+            f"parserů kompletních (complete {report['complete_pct']} %)"
+        )
+        for row in report["parsers"]:
+            mark = "✓" if row["complete"] else "·"
+            violations = "; ".join(row["violations"]) or "—"
+            print(f"{mark} {row['parser_id']:<28} {violations}")
+    else:
+        print(json.dumps(report, ensure_ascii=False))
+
+    if threshold is not None and report["complete_pct"] < float(threshold):
+        return 2
+    return 0
+
+
 # ── F5.4 — Write-blocker integration API (status/attach/remove) ────────────────

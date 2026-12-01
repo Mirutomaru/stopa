@@ -320,6 +320,7 @@ def build_lnk_artifacts(parsed: dict, rel_path: str | None = None) -> list[Artif
                 "write_time": write_dt.isoformat() if write_dt else None,
                 "rel_path": rel_path,
             },
+            parser_version=PARSER_VERSION,
         )
     ]
 

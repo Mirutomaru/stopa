@@ -89,6 +89,7 @@ def _extract_chrome_history(conn: sqlite3.Connection) -> list[Artifact]:
                 timestamp=ts,
                 title=r["url"][:500],
                 details={"page_title": r["title"], "engine": "chrome/edge"},
+                parser_version=PARSER_VERSION,
             )
         )
 
@@ -121,6 +122,7 @@ def _extract_firefox_history(conn: sqlite3.Connection) -> list[Artifact]:
                 timestamp=ts,
                 title=r["url"][:500],
                 details={"page_title": r["title"], "engine": "firefox"},
+                parser_version=PARSER_VERSION,
             )
         )
     return out
@@ -162,6 +164,7 @@ def _extract_imessage(conn: sqlite3.Connection) -> list[Artifact]:
                 timestamp=ts,
                 title=text[:300] or "(prázdná zpráva)",
                 details={"handle": r["handle"], "engine": "apple_imessage"},
+                parser_version=PARSER_VERSION,
             )
         )
     return out
@@ -195,6 +198,7 @@ def _extract_android_sms(conn: sqlite3.Connection) -> list[Artifact]:
                 timestamp=ts,
                 title=text[:300] or "(prázdná SMS)",
                 details={"address": r["address"], "engine": "android_sms"},
+                parser_version=PARSER_VERSION,
             )
         )
     return out
@@ -234,6 +238,7 @@ def _extract_call_log(conn: sqlite3.Connection) -> list[Artifact]:
                     "direction": r["type"],
                     "engine": "android_calllog",
                 },
+                parser_version=PARSER_VERSION,
             )
         )
     return out
@@ -260,6 +265,7 @@ def _extract_generic_sqlite(conn: sqlite3.Connection) -> list[Artifact]:
             timestamp=None,
             title=f"SQLite DB — {len(tables)} tabulek",
             details={"tables": row_counts, "truncated": len(tables) > MAX_GENERIC_TABLES},
+            parser_version=PARSER_VERSION,
         )
     ]
 

@@ -70,6 +70,7 @@ def _extract_android_contacts(conn: sqlite3.Connection) -> list[Artifact]:
                 timestamp=None,
                 title=value[:200],
                 details={"mimetype": r["mimetype"], "engine": "android_contacts"},
+                parser_version=PARSER_VERSION,
             )
         )
     return out
@@ -106,6 +107,7 @@ def _extract_ios_addressbook(conn: sqlite3.Connection) -> list[Artifact]:
                 timestamp=None,
                 title=value[:200],
                 details={"person_name": name or None, "engine": "ios_addressbook"},
+                parser_version=PARSER_VERSION,
             )
         )
     return out
@@ -141,6 +143,7 @@ def _extract_whatsapp(conn: sqlite3.Connection) -> list[Artifact]:
                 timestamp=ts,
                 title=text[:300] or "(prázdná zpráva)",
                 details={"engine": "whatsapp"},
+                parser_version=PARSER_VERSION,
             )
         )
     return out
@@ -186,6 +189,7 @@ def _extract_signal_db(conn: sqlite3.Connection) -> list[Artifact]:
                 timestamp=ts,
                 title=text[:300] or "(prázdná zpráva)",
                 details=details,
+                parser_version=PARSER_VERSION,
             )
         )
     return out
@@ -221,6 +225,7 @@ def _extract_ios_safari(conn: sqlite3.Connection) -> list[Artifact]:
                 timestamp=ts,
                 title=r["URL"][:500],
                 details={"engine": "ios_safari"},
+                parser_version=PARSER_VERSION,
             )
         )
     return out

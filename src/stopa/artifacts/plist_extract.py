@@ -61,6 +61,7 @@ def build_plist_artifacts(data) -> list[Artifact]:
                     timestamp=value,
                     title=f"{path} = {value.isoformat()}",
                     details={"key_path": path},
+                    parser_version=PARSER_VERSION,
                 )
             )
 
@@ -82,6 +83,7 @@ def build_plist_artifacts(data) -> list[Artifact]:
                 "date_fields": date_count,
                 "root_type": type(data).__name__,
             },
+            parser_version=PARSER_VERSION,
         )
     )
     return out

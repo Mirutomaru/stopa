@@ -91,6 +91,7 @@ def build_registry_artifacts(subkeys) -> list[Artifact]:
                 timestamp=ts,
                 title=f"{desc} — {path}",
                 details={"key_path": path, "values": value_map},
+                parser_version=PARSER_VERSION,
             )
         )
     return out
@@ -116,6 +117,7 @@ def _triage_artifact(subkeys) -> Artifact:
             "top_level_keys": top_keys[:MAX_TOP_KEYS],
             "truncated": len(top_keys) > MAX_TOP_KEYS,
         },
+        parser_version=PARSER_VERSION,
     )
 
 

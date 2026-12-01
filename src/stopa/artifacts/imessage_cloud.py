@@ -145,6 +145,7 @@ def _rows_to_artifacts(rows: list[list[str]], headers: list[str]) -> list[Artifa
                     "direction": _cell(row, dir_col),
                     "engine": "icloud_messages",
                 },
+                parser_version=PARSER_VERSION,
             )
         )
     return out

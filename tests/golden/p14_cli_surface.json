@@ -606,6 +606,15 @@
       "-h"
     ]
   },
+  "parser-contract": {
+    "opts": [
+      "--fail-below",
+      "--format",
+      "--help",
+      "--json",
+      "-h"
+    ]
+  },
   "parser-health": {
     "opts": [
       "--format",
