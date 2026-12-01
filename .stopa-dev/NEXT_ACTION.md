@@ -122,7 +122,7 @@ RED („status() spustil 4× full re-materiálování"), po fixu právě jeden r
 EXIT=0**; ruff clean; schema v29 beze změny (DuckDB = odvozený read-only store,
 přes `pytest.importorskip`). FULL suite **EXIT=0 — 6055 passed / 2 skipped**.
 
-→ **CI TBD** (push `30ab481..` C1+C2 — monitor běží).
+→ **Uzavřeno end-to-end:** push EVOLUCE fáze 2 `30ab481..13be117` (C1 kód, C2 devos) → CI run `46550389016` = success 11/11. START = E2-4 Přesun CPU-náročných operací do Rust core (fáze 2 EVOLUCE).
 
 **START = E2-4 Přesun CPU-náročných operací do Rust core (fáze 2 EVOLUCE).** Předtím:
 # NEJBLIŽŠÍ AKCE — STOPA (2026-11-28, RELEASE 2.8 POST-RELEASE VLNA 37 / STP-081)
