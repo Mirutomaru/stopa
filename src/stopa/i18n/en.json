@@ -368,5 +368,8 @@
   "cli.h.362": "E4-1 Parser health dashboard — C3 status + differential coverage + test/sample age per parser",
   "cli.h.363": "stopa parser-health --format json   # E4-1 — full parser suite health (C3 registry + diffref datasets + sample/test age)",
   "cli.h.364": "E4-2 Parser contract — C3 declaration + provenance (parser_version on Artifact) + deterministic golden tests per parser",
-  "cli.h.365": "stopa parser-contract --format json   # E4-2 — full parser suite contract (C3 registry + provenance + 8 quality categories)"
+  "cli.h.365": "stopa parser-contract --format json   # E4-2 — full parser suite contract (C3 registry + provenance + 8 quality categories)",
+  "cli.h.366": "E4-3 Connectors — STOPA ↔ external world I/O boundaries (DFIR/intel) with quarantine → validate → seal → ingest cycle",
+  "cli.h.367": "list case collection connectors: state, kind, version, item count and batch digest",
+  "cli.h.368": "stopa connector list <case_id> --json   # E4-3 — collection connectors (quarantine/validate/seal/ingest)"
 }

@@ -10,7 +10,7 @@ import sqlite3
 
 # E1: verze schématu — migrace běží idempotentně (IF NOT EXISTS / ALTER),
 # ale verzi umožňuje detekci starých case DB a zálohu před destruktivní změnou.
-SCHEMA_VERSION = 29
+SCHEMA_VERSION = 30
 
 
 def _schema_version(conn: sqlite3.Connection) -> int:
@@ -452,6 +452,40 @@ CREATE TABLE IF NOT EXISTS seal_chain (
     UNIQUE (case_id, seq)
 );
 CREATE INDEX IF NOT EXISTS idx_seal_chain_case ON seal_chain(case_id);
+"""
+
+#: E4-3 EVOLUCE — Konektory: pojmenované versionované I/O hranice STOPA ↔ vnější
+# svět (DFIR nástroje, intel feedy, cloud exporty) se sběrovým cyklem fail-closed.
+# Karanténa: connector_items nese quarantined_path do quarantine prostoru mimo
+# case DB dokud není stav validated; quarantine_digest = deterministická identita
+# šarže (SHA-256 kanonického JSON, domain/connector.py). Design:
+# docs/EVOLUTION_E4_3_CONNECTORS.md. Aditivní v30 — stará case DB.
+CONNECTORS_DDL = """
+CREATE TABLE IF NOT EXISTS connectors (
+    case_id TEXT NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+    connector_id TEXT NOT NULL,        -- snake_case identifikátor konektoru
+    kind TEXT NOT NULL CHECK (kind IN ('evidence','intel_feed')),
+    version INTEGER NOT NULL DEFAULT 1,
+    source_label TEXT NOT NULL,        -- lidsky čitelný zdroj (např. 'volatility3-2.9')
+    state TEXT NOT NULL DEFAULT 'discovered'
+      CHECK (state IN ('discovered','quarantined','validated','sealed','ingested','rejected')),
+    quarantine_digest TEXT,            -- SHA-256 identita šarže (před validated)
+    created_at_utc TEXT NOT NULL,
+    updated_at_utc TEXT NOT NULL,
+    PRIMARY KEY (case_id, connector_id)
+);
+CREATE TABLE IF NOT EXISTS connector_items (
+    case_id TEXT NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+    connector_id TEXT NOT NULL,
+    item_key TEXT NOT NULL,            -- kanonický klíč itemu (např. 'processes.json')
+    sha256 TEXT NOT NULL,              -- lowercase hex 64 — identita obsahu
+    size_bytes INTEGER NOT NULL CHECK (size_bytes >= 0),
+    origin TEXT NOT NULL,              -- kde se vzal (cesta/URL/feed id)
+    acquired_at_utc TEXT NOT NULL,     -- kdy byl získán (stáří dle P2-5 konvence)
+    quarantined_path TEXT,             -- cesta do quarantine prostoru (mimo case DB)
+    PRIMARY KEY (case_id, connector_id, item_key)
+);
+CREATE INDEX IF NOT EXISTS idx_connectors_case ON connectors(case_id);
 """
 
 # P1-3 Evidence Graph — ruční/AI hrany unifikovaného grafu důkazů.

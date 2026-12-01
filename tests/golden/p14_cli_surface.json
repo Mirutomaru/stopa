@@ -177,6 +177,19 @@
       "-h"
     ]
   },
+  "connector": {
+    "opts": [
+      "--help",
+      "-h"
+    ]
+  },
+  "connector/list": {
+    "opts": [
+      "--help",
+      "--json",
+      "-h"
+    ]
+  },
   "correlate": {
     "opts": [
       "--help",

@@ -80,6 +80,7 @@ from .commands.case import (
 
 # P3-3 — Automated Classification (pravidlový klasifikátor souborů + override)
 from .commands.classification import cmd_classify
+from .commands.connectors import cmd_connector_list  # E4-3 EVOLUCE — konektory (sběrový cyklus)
 
 # P1-4 — jádrové case operace přesunuty do cli/commands/core.py (re-export)
 from .commands.core import (
@@ -224,6 +225,7 @@ _SUBCOMMAND_EXAMPLES = {
     "compare-artifacts": "cli.h.023",
     "classify": "cli.h.024",
     "evidence-storage": "cli.h.025",
+    "connector": "cli.h.368",  # E4-3 EVOLUCE — konektory (sběrový cyklus karanténa/validace/seal)
     "wb": "cli.h.026",
     "integrity": "cli.h.027",
     "replay": "cli.h.028",
@@ -803,6 +805,16 @@ def build_parser() -> argparse.ArgumentParser:
                        help=t("cli.h.185"))
     _add_json_flag(evr_p)
     evr_p.set_defaults(func=cmd_evidence_storage, action="report")
+
+    # E4-3 EVOLUCE — Konektory: sběrové konektory STOPA ↔ vnější svět (DFIR/intel)
+    conn_p = _ex_sub(sub, "connector", help=t("cli.h.366"))
+    conn_sub = conn_p.add_subparsers(dest="connector_cmd", required=True)
+    conns_p = _ex_sub(
+        conn_sub, "list", help=t("cli.h.367"), example=t("cli.h.368"),
+    )
+    conns_p.add_argument("case_id")
+    _add_json_flag(conns_p)
+    conns_p.set_defaults(func=cmd_connector_list)
 
     # F5.4 — write-blocker integration API (status/attach/remove + ingest gate)
     wb_p = _ex_sub(sub, "wb", help=t("cli.h.186"))
