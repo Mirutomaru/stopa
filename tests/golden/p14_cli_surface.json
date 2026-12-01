@@ -606,6 +606,14 @@
       "-h"
     ]
   },
+  "parser-health": {
+    "opts": [
+      "--format",
+      "--help",
+      "--json",
+      "-h"
+    ]
+  },
   "parser-quality": {
     "opts": [
       "--fail-below",

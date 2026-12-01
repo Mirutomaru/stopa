@@ -364,5 +364,7 @@
   "cli.h.358": "deklarovaný run_id pro report (§4 determinismus)",
   "cli.h.359": "surový vstupní soubor (auto-režim pilotu §7): spustí se STOPA extraktor i referenční čtení ze manifestu; vyžaduje --manifest",
   "cli.h.360": "referenční manifest JSON pro auto-režim: dotazy, join keys, identifikátor reference a (volitelně) SHA-256 pin vstupu",
-  "cli.h.361": "povolí neznámé citace [art:<id>] (výstup se nezahazuje; výchozí je striktní fail-closed)"
+  "cli.h.361": "povolí neznámé citace [art:<id>] (výstup se nezahazuje; výchozí je striktní fail-closed)",
+  "cli.h.362": "E4-1 Parser health dashboard — C3 status + diff pokrytí + stáří testů/vzorků per parser",
+  "cli.h.363": "stopa parser-health --format json   # E4-1 — health celé parserové sady (C3 registry + diffref datasety + stáří vzorků/testů)"
 }

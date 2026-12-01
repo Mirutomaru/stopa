@@ -60,6 +60,7 @@ from ._util import (
 from .commands.analysis import (
     cmd_ai_eval,
     cmd_ai_run,
+    cmd_parser_health,
     cmd_parser_quality,
     cmd_parser_status,
     cmd_reparse,
@@ -207,6 +208,7 @@ _SUBCOMMAND_EXAMPLES = {
     "integrity-keys": "cli.h.011",
     "rotate-key": "cli.h.012",
     "parser-status": "cli.h.013",
+    "parser-health": "cli.h.363",  # E4-1 — parser health dashboard (C3 + diffref + stáří)
     "differential": "cli.h.350",  # STP-072 — diferenciální testování parserů (vlna 28)
     "parser-quality": "cli.h.014",
     "ai-run": "cli.h.015",
@@ -508,6 +510,13 @@ def build_parser() -> argparse.ArgumentParser:
     ps_p.add_argument("--fail-on-unvalidated", action="store_true",
                       help=t("cli.h.115"))
     ps_p.set_defaults(func=cmd_parser_status)
+
+    # E4-1 — Parser health dashboard (C3 status + diff pokrytí + stáří testů/vzorků)
+    ph_p = _ex_sub(sub, "parser-health", help=t("cli.h.362"))
+    ph_p.add_argument("--format", choices=["text", "json"], default="text",
+                      help=t("cli.h.106"))
+    _add_json_flag(ph_p)
+    ph_p.set_defaults(func=cmd_parser_health)
 
     # STP-072/STP-073 — diferenciální testování parserů (vlna 28 + pilot §7; design §6)
     df_p = _ex_sub(sub, "differential", help=t("cli.h.351"))

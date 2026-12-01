@@ -207,6 +207,60 @@ def cmd_parser_status(args: argparse.Namespace) -> int:
     return (2 if fail_on_unvalidated and report["unvalidated"] else 0)
 
 
+def cmd_parser_health(args: argparse.Namespace) -> int:
+    """E4-1 Parser health dashboard — C3 stav + diff pokrytí + stáří testů/vzorků.
+
+    Agreguje P0-4 validation lab (C3 registry + testy, `load_parser_status`) o
+    stáří vzorků reference datasetu (diffref manifest). Nevyžaduje case DB — jde
+    o stav parserové sady, ne jednotlivého případu.
+
+    Exit: 0 = OK; 1 = chyba.
+    """
+    json_mode = getattr(args, "json", False) or getattr(args, "format", None) == "json"
+
+    from stopa.data.parser_health_service import load_parser_health
+
+    try:
+        report = load_parser_health()
+    except Exception as e:  # noqa: BLE001 — CLI obal: libovolná chyba → čitelný výstup
+        if json_mode:
+            print(json.dumps({"error": str(e)}, ensure_ascii=False))
+        else:
+            print(f"parser health selhal: {e}", file=sys.stderr)
+        return 1
+
+    s = report["summary"]
+    if json_mode:
+        print(json.dumps(report, ensure_ascii=False, default=str))
+    else:
+        print(
+            f"Parser health (E4-1): parserů={s['count']}, "
+            f"validováno={s['validated']} (diferenciálně {s['differentially_validated_count']}), "
+            f"reference datasety={s['with_dataset']} ({s['dataset_coverage_pct']} %)"
+        )
+        print(
+            f"{'STAV':<24} {'PARSER':<34} TESTY  DATASET  STÁŘÍ_TESTŮ  STÁŘÍ_VZORKŮ"
+        )
+        for r in report["parsers"]:
+            ds = "✓" if r["reference_dataset"] else "-"
+            ta = f"{r['test_age_days']} d" if r["test_age_days"] is not None else "-"
+            sa = (
+                f"{r['sample_age_days']} d" if r["sample_age_days"] is not None else "-"
+            )
+            print(
+                f"{r['validation_status']:<24} {r['parser_id']:<34} "
+                f"{r['direct_tests']:>3}/{r['total_tests']:<3}  {ds:^7}  {ta:>10}  {sa:>12}"
+            )
+        if s["oldest_test_parser"]:
+            print(f"\nNejstarší testy: {s['oldest_test_parser']} ({s['test_age_max_days']} d)")
+        if s["oldest_sample_parser"]:
+            print(
+                f"Nejstarší vzorky: {s['oldest_sample_parser']} "
+                f"({s['sample_age_max_days']} d)"
+            )
+    return 0
+
+
 def cmd_reparse(args: argparse.Namespace) -> int:
     """F5.3 — re-run extrakce s deklarovánou verzí parseru + diff report.
 
