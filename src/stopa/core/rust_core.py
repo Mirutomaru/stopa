@@ -96,6 +96,66 @@ def find_offsets(data: bytes, patterns: list[bytes]) -> list[tuple[int, int]] | 
         return None
 
 
+def parse_access_log(data: bytes, max_events: int) -> list[tuple] | None:
+    """E2-4 — Rust fast path pro access log parser (STP-081).
+
+    Parity s referenční cestou ``stopa.artifacts.access_log_extract``:
+    stejné pattern stringy, stejná CPython sémantika (splitlines, isoformat,
+    timegm). ValueError se propaguje — stejné message jako referenční cesta.
+
+    Returns:
+        Seznam tuple ``(ip, user|None, ts_raw, ts_epoch, method, target,
+        protocol|None, status, size|None, referer|None, ua)`` nebo None,
+        pokud core není dostupný / selhal → volající použije fallback.
+    """
+    mod = _load()
+    if mod is None:
+        return None
+    try:
+        raw = mod.parse_access_log(data, int(max_events))
+        return [tuple(r) for r in raw]
+    except ValueError:
+        raise  # "Access log combined řádek nenalezen" — stejné message jako referenční cesta
+    except Exception as exc:  # noqa: BLE001 - defenzivní, fallback místo pádu pipeline
+        _logger.warning("Rust parse_access_log selhal (%s) — Python fallback", exc)
+        return None
+
+
+def parse_prefetch(data: bytes) -> tuple | None:
+    """E2-4 — Rust fast path pro MAM prefetch parser.
+
+    Parity s referenční cestou ``stopa.artifacts.win_prefetch`` (bit-level
+    LZXPRESS Huffman, FILETIME→ISO, UTF-16LE). ValueError = strukturně
+    neplatný soubor → volající vrací graceful None (stejný výsledek jako
+    referenční cesta).
+
+    Returns:
+        Tuple ``(program, version, run_count, last_run_times, volume_serial|None,
+        device_path|None, n_metrics, loaded_files)`` nebo None, pokud core není
+        dostupný / selhal → volající použije fallback.
+    """
+    mod = _load()
+    if mod is None:
+        return None
+    try:
+        rec = mod.parse_prefetch(data)
+        return (
+            str(rec[0]),
+            int(rec[1]),
+            int(rec[2]),
+            [str(s) for s in rec[3]],
+            int(rec[4]) if rec[4] is not None else None,
+            str(rec[5]) if rec[5] is not None else None,
+            int(rec[6]),
+            [str(s) for s in rec[7]],
+        )
+    except ValueError:
+        raise  # strukturně neplatný soubor — parity s referenční cestou (None)
+    except Exception as exc:  # noqa: BLE001 - defenzivní, fallback místo pádu pipeline
+        _logger.warning("Rust parse_prefetch selhal (%s) — Python fallback", exc)
+        return None
+
+
 def block_dedupe_file(
     path: str | Path,
     *,

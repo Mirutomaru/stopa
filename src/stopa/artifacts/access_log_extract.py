@@ -189,6 +189,29 @@ def parse_access_log_text(data: bytes) -> list[AccessLogEvent]:
     Raises:
         ValueError: v hlavičce (prvních 4096 B) není žádný combined řádek.
     """
+    # E2-4: Rust core fast path — bitová parity s referenční cestou níže
+    from stopa.core import rust_core  # lazy — bez cyklu při načtení modulu
+
+    raw = rust_core.parse_access_log(data, MAX_EVENTS_PER_FILE)
+    if raw is not None:
+        return [
+            AccessLogEvent(
+                ip=r[0],
+                user=r[1],
+                timestamp_raw=r[2],
+                ts_epoch=r[3],
+                method=r[4],
+                target=r[5],
+                protocol=r[6],
+                status=r[7],
+                size=r[8],
+                referer=r[9],
+                user_agent=r[10],
+            )
+            for r in raw
+        ]
+
+    # Referenční cesta (čistý Python) — fallback, když core není dostupné.
     head_text = data[:4096].decode("utf-8", errors="replace")
     if not _HEAD_LINE_RE.search(head_text):
         raise ValueError("Access log combined řádek nenalezen")

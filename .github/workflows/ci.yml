@@ -228,9 +228,10 @@ jobs:
           # stopa bez extras (core) — parity testy potřebují jen stdlib + stopa core
           /venv-p410/bin/pip install -e . --no-deps
 
-      # F2.1 parity: Rust vs Python referenční cesta (hashing + carving), bitová shoda
-      - name: Parity testy (F2.1, wheel z tohoto buildu)
-        run: env -u STOPA_DB_DIR /venv-p410/bin/python -m pytest tests/test_f21_rust_core.py -q
+      # F2.1 + E2-4 parity: Rust vs Python referenční cesta (hashing, carving,
+      # access log parser, MAM prefetch), bitová shoda na wheelu z tohoto buildu
+      - name: Parity testy (F2.1 + E2-4, wheel z tohoto buildu)
+        run: env -u STOPA_DB_DIR /venv-p410/bin/python -m pytest tests/test_f21_rust_core.py tests/test_e24_rust_parsers.py -q
 
   # B4 — aktivní Rust wheel gate (vedle parity): instalace ze pinned release assetů přes extra
   # [carving] + fail-closed verifikační pin nainstalovaného core + full suite S AKTIVNÍM COREM.

@@ -27,14 +27,38 @@ const CHUNK_SIZE: usize = 4 * 1024 * 1024; // 4 MiB — IO + CPU pipelining
 /// Buzhash tabulka (32 × u64) — deterministická, sdílená s Python referencí
 /// (domain/block_dedupe.py) pro bitovou parity Rust ↔ Python.
 const BUZ_TABLE: [u64; 32] = [
-    0x6b0a59c4f168861e, 0x407e9a8fed24704e, 0x74a8dacdbf8ac204, 0x459f56fefc3bcf9a,
-    0x7b56658724da3bf4, 0x1b04e8e7656f43c1, 0x709204fb0595d757, 0x1f2152744af0dc45,
-    0x62c65f5b4bf683f2, 0x2539d5efeeb60725, 0x5b689baeb9b8c7bd, 0x309a262615f2e29a,
-    0x653853b5d1959792, 0x4e85eebd30844e4d, 0x660b1db367dd50c5, 0xdcf3b320a222a6,
-    0x769ce5c1f17fc890, 0x5b0487024d070786, 0x5cd1789663986181, 0x27ee3dafc58c10da,
-    0x5f6d81a8813daf12, 0x71b06a477c38afd3, 0x13a83c84e5df789a, 0x5a53f2dd1dc8e4dc,
-    0x440bf4593c424d7d, 0x1522168032c57cbb, 0x11848ddb3f258424, 0x5e748428a83482f3,
-    0xfce417185e02054, 0x3543191af16af448, 0x439e9e211229e1e3, 0x5a7daedea14ce4ad,
+    0x6b0a59c4f168861e,
+    0x407e9a8fed24704e,
+    0x74a8dacdbf8ac204,
+    0x459f56fefc3bcf9a,
+    0x7b56658724da3bf4,
+    0x1b04e8e7656f43c1,
+    0x709204fb0595d757,
+    0x1f2152744af0dc45,
+    0x62c65f5b4bf683f2,
+    0x2539d5efeeb60725,
+    0x5b689baeb9b8c7bd,
+    0x309a262615f2e29a,
+    0x653853b5d1959792,
+    0x4e85eebd30844e4d,
+    0x660b1db367dd50c5,
+    0xdcf3b320a222a6,
+    0x769ce5c1f17fc890,
+    0x5b0487024d070786,
+    0x5cd1789663986181,
+    0x27ee3dafc58c10da,
+    0x5f6d81a8813daf12,
+    0x71b06a477c38afd3,
+    0x13a83c84e5df789a,
+    0x5a53f2dd1dc8e4dc,
+    0x440bf4593c424d7d,
+    0x1522168032c57cbb,
+    0x11848ddb3f258424,
+    0x5e748428a83482f3,
+    0xfce417185e02054,
+    0x3543191af16af448,
+    0x439e9e211229e1e3,
+    0x5a7daedea14ce4ad,
 ];
 
 /// Prepočtené váhy W[byte][r] = BUZ_TABLE[r] * byte — 64 KB (L1 cache).
@@ -59,9 +83,8 @@ fn buz_weights() -> &'static [u64] {
 /// bitech rolling hashu → u16 akumulator je BIT-EXAKTNÍ (nízké bity součtu se
 /// počítají nezávisle na vysokých). Stejné hranice jako plný u64, 2× méně práce.
 const BUZ_TABLE_16: [u16; 32] = [
-    0x861e, 0x704e, 0xc204, 0xcf9a, 0x3bf4, 0x43c1, 0xd757, 0xdc45,
-    0x83f2, 0x0725, 0xc7bd, 0xe29a, 0x9792, 0x4e4d, 0x50c5, 0x22a6,
-    0xc890, 0x0786, 0x6181, 0x10da, 0xaf12, 0xafd3, 0x789a, 0xe4dc,
+    0x861e, 0x704e, 0xc204, 0xcf9a, 0x3bf4, 0x43c1, 0xd757, 0xdc45, 0x83f2, 0x0725, 0xc7bd, 0xe29a,
+    0x9792, 0x4e4d, 0x50c5, 0x22a6, 0xc890, 0x0786, 0x6181, 0x10da, 0xaf12, 0xafd3, 0x789a, 0xe4dc,
     0x4d7d, 0x7cbb, 0x8424, 0x82f3, 0x2054, 0xf448, 0xe1e3, 0xe4ad,
 ];
 
@@ -117,13 +140,13 @@ fn dedupe_into(
     let mask = (avg_size - 1) as u64;
     // ring[slot] drží data[pos - avg_size]; slot = pos % avg_size
     let mut ring = vec![0u8; avg_size];
-    let mut hash: u64 = 0;       // plný rolling hash (fast_u64 / generic cesta)
-    let mut h16: u16 = 0;        // truncovaný rolling hash — fast16 cesta (avg ≤ 65536)
-    let mut block_start: usize = 0;   // absolutní offset začátku aktuálního bloku
-    let mut sha_up_to: usize = 0;     // všechny byty < toto už v aktuálním (nefinalizovaném) SHA
+    let mut hash: u64 = 0; // plný rolling hash (fast_u64 / generic cesta)
+    let mut h16: u16 = 0; // truncovaný rolling hash — fast16 cesta (avg ≤ 65536)
+    let mut block_start: usize = 0; // absolutní offset začátku aktuálního bloku
+    let mut sha_up_to: usize = 0; // všechny byty < toto už v aktuálním (nefinalizovaném) SHA
     let mut sha = Sha256::new();
     let mut out: Vec<(String, i64)> = Vec::new();
-    let mut pos_now: usize = 0;       // absolutní offset dalšího čteného bajtu
+    let mut pos_now: usize = 0; // absolutní offset dalšího čteného bajtu
 
     // FAST16 PATH (avg ∈ [32, 65536]): váha je LINEÁRNÍ v byte hodnotě a evikovaný
     // byte má STEJNÝ slot ((pos-avg)&31 == pos&31, protože avg % 32 == 0) → delta
@@ -167,7 +190,8 @@ fn dedupe_into(
                 // GÉNÉRICKÁ CESTA (avg < 32): plná váhová tabulka W[byte][slot]
                 if pos >= avg_size {
                     let old = ring[slot];
-                    hash = hash.wrapping_sub(weights[(old as usize) << 5 | ((pos - avg_size) & 31)]);
+                    hash =
+                        hash.wrapping_sub(weights[(old as usize) << 5 | ((pos - avg_size) & 31)]);
                 }
                 ring[slot] = b;
                 hash = hash.wrapping_add(weights[(b as usize) << 5 | (pos & 31)]);
@@ -394,10 +418,958 @@ fn block_dedupe_files(
         let mut buf: Vec<u8> = vec![0u8; CHUNK_SIZE];
         paths
             .iter()
-            .map(|p| dedupe_into(p, avg_size, min_size, max_size, &mut buf).map_err(|e| format!("{p}: {e}")))
+            .map(|p| {
+                dedupe_into(p, avg_size, min_size, max_size, &mut buf)
+                    .map_err(|e| format!("{p}: {e}"))
+            })
             .collect::<Result<Vec<_>, _>>()
     });
     result.map_err(|e| pyo3::exceptions::PyOSError::new_err(e))
+}
+
+// ══════════════════════════ E2-4 — access log (STP-081) + MAM prefetch ═══════
+// CPU-bound parsery přesunuté z Pythonu (bench E2-4: access_log ~3 µs/řádek,
+// win_prefetch 905 ms / 2000 files). Parita s pythonskými referenčními cestami
+// je bitová: stejné regex patterny (regex crate), stejné validační pravidla,
+// stejný epoch výpočet (CPython calendar.timegm = prolepticky gregoriánský —
+// zde Hinnant civil-days; ověřeno parity testy tests/test_e24_rust_parsers.py).
+
+/// Jeden parsovaný combined access log řádek (parity `_parse_line` → `AccessLogEvent`).
+pub type AccessLogRecord = (
+    String,         // ip
+    Option<String>, // user ("-" → None)
+    String,         // timestamp_raw verbatim ze souboru
+    i64,            // ts_epoch sekundy UTC (validní řádek vždy nese hodnotu)
+    String,         // method [A-Za-z]+
+    String,         // target (střední tokeny spojené jednou mezerou)
+    Option<String>, // protocol jen pokud HTTP/x[.y]
+    u32,            // status přesně 3 číslice
+    Option<u128>,   // size ("-" → None; "0" zůstává 0 — Python int() libovolná velikost)
+    Option<String>, // referer ("-" → None)
+    Option<String>, // user_agent ("-" → None)
+);
+
+static ACCESS_LOG_LINE: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+static ACCESS_LOG_HEAD: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+
+/// CPython whitespace sada pro `str.split()` / `re \s` (ověřeno probe E2-4):
+/// {09-0D, 1C-20, 85, A0, 1680, 2000-200A, 2028/29, 202F, 205F, 3000}. Rust regex crate `\s`/`\S`
+/// (Unicode White_Space) liší od toho na 0x0B/0x0C/0x1C-0x1F a chybí mu U+2028/U+2029 — z nich se do řádku
+/// může dostat jen U+001F (zbytek jsou `splitlines()` hranice), proto explicitní třída.
+const PY_WS_BODY: &str = r"\u{9}-\u{d}\u{1c}-\u{20}\u{85}\u{a0}\u{1680}\u{2000}-\u{200a}\u{2028}\u{2029}\u{202f}\u{205f}\u{3000}";
+
+fn access_log_line_re() -> &'static regex::Regex {
+    // přesný pattern string ze stopa/artifacts/access_log_extract.py (STP-081); `\S`/`\s`
+    // rozepsané na explicitní třídy pro exaktní CPython whitespace sémantiku
+    ACCESS_LOG_LINE.get_or_init(|| {
+        let pat = format!(
+            r#"^(?P<ip>[^{ws}]+) (?P<ident>[^{ws}]+) (?P<user>[^{ws}]+) \[(?P<ts>[^\]]+)\] "(?P<request>[^"]*)" (?P<status>[0-9]{{3}}) (?P<size>-|[0-9]+) "(?P<referer>[^"]*)" "(?P<ua>[^"]*)"[{ws}]*$"#,
+            ws = PY_WS_BODY,
+        );
+        regex::Regex::new(&pat).expect("static pattern")
+    })
+}
+
+fn access_log_head_re() -> &'static regex::Regex {
+    // parity `_HEAD_LINE_RE` — re.MULTILINE: `^` jen na startu a po \n (ověřeno probe)
+    ACCESS_LOG_HEAD.get_or_init(|| {
+        let pat = format!(
+            r#"(?m)^[^{ws}]+ [^{ws}]+ [^{ws}]+ \[[0-9]{{2}}/[A-Za-z]{{3}}/[0-9]{{4}}:[0-9]{{2}}:[0-9]{{2}}:[0-9]{{2}} [+-][0-9]{{4}}\] "[A-Za-z]+ "#,
+            ws = PY_WS_BODY,
+        );
+        regex::Regex::new(&pat).expect("static pattern")
+    })
+}
+
+/// Parita s Python `str.splitlines()`: hranice \n, \r, \v, \f, \x1c-\x1e, \u0085,
+/// \u2028, \u2029; "\r\n" je JEDNA hranice (bez extra prázdného řádku).
+fn is_splitlines_boundary(c: char) -> bool {
+    matches!(
+        c,
+        '\n' | '\r'
+            | '\x0b'
+            | '\x0c'
+            | '\x1c'
+            | '\x1d'
+            | '\x1e'
+            | '\u{85}'
+            | '\u{2028}'
+            | '\u{2029}'
+    )
+}
+
+fn split_lines(text: &str) -> Vec<&str> {
+    // Bez `.collect()` na char_indices — u MB velkých textů to alokovalo ~12 B/znak;
+    // CRLF lookahead funguje po bytech (oba znaky jsou 1-byte ASCII).
+    let bytes = text.as_bytes();
+    let mut out = Vec::new();
+    let mut line_start = 0usize;
+    for (idx, c) in text.char_indices() {
+        if is_splitlines_boundary(c) {
+            // \n z právě konzumnovaného páru \r\n leží před line_start — jediná situace,
+            // kdy hranice předchází line_start (CRLF má L=2; ostatní znaky končí přesně
+            // na line_start). Parita se starou verzí: `i += 1` skip po CRLF.
+            if idx < line_start {
+                continue;
+            }
+            out.push(&text[line_start..idx]);
+            if c == '\r' && bytes.get(idx + 1) == Some(&b'\n') {
+                line_start = idx + 2; // \r\n — jedna hranice (parity splitlines)
+            } else {
+                line_start = idx + c.len_utf8();
+            }
+        }
+    }
+    // Parita s Python `str.splitlines()`: poslední segment se přidá jen pokud má znaky
+    // ("a\n" -> ["a"], "" -> [], "\n" -> [""]).
+    if line_start < text.len() {
+        out.push(&text[line_start..]);
+    }
+    out
+}
+
+fn apache_month(m: &[u8]) -> Option<u32> {
+    Some(match m {
+        b"Jan" => 1,
+        b"Feb" => 2,
+        b"Mar" => 3,
+        b"Apr" => 4,
+        b"May" => 5,
+        b"Jun" => 6,
+        b"Jul" => 7,
+        b"Aug" => 8,
+        b"Sep" => 9,
+        b"Oct" => 10,
+        b"Nov" => 11,
+        b"Dec" => 12,
+        _ => return None,
+    })
+}
+
+/// Dny od 1970-01-01 (prolepticky gregoriánský). Parita s CPython `calendar.timegm` —
+/// ověřeno náhodným probe E2-4: 80k validních + 30k nevalidních dnů (přetékání dne do
+/// dalšího měsíce), roky 1..=9999, **0 mismatches**. Předpoklad y ∈ [1..=9999] —
+/// volající validuje (parity: rok==0 → ValueError z `timegm`).
+const fn civil_days(y: i64, m: u32, d: u32) -> i64 {
+    const MP: [i64; 12] = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
+    const A_EPOCH: i64 = 719_162; // dny v letech [1..=1969] (probe E2-4)
+    let n = y - 1; // ≥ 0 → obyčejné dělení = floor
+    let a_y = n * 365 + n / 4 - n / 100 + n / 400 - A_EPOCH;
+    let leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
+    a_y + MP[(m - 1) as usize] + if m > 2 && leap { 1 } else { 0 } + d as i64 - 1
+}
+
+/// Inverze civil_days (dny od 1970-01-01 → civil datum). Ověřeno probe E2-4 proti
+/// `datetime.fromordinal`: 150k vzorků, roky 1..=9999, **0 mismatches**.
+fn civil_from_days(z: i64) -> (i64, u32, u32) {
+    const A_EPOCH: i64 = 719_162; // dny v letech [1..=1969]
+    let a_year = |y: i64| -> i64 {
+        let n = y - 1;
+        n * 365 + n.div_euclid(4) - n.div_euclid(100) + n.div_euclid(400) - A_EPOCH
+    };
+    let year_len = |y: i64| -> i64 {
+        365 + if y % 4 == 0 && (y % 100 != 0 || y % 400 == 0) {
+            1
+        } else {
+            0
+        }
+    };
+    let mut y = z.div_euclid(365) + 1970; // parity Python `z//365` (floor)
+    for _ in 0..200 {
+        let ay = a_year(y);
+        let yl = year_len(y);
+        if ay <= z && z < ay + yl {
+            break;
+        }
+        y += if z >= ay + yl { 1 } else { -1 };
+    }
+    let mut rem = z - a_year(y); // [0, 365]
+    let (mut m, mut dlen): (u32, i64) = (1, 31); // leden vždy 31 dní
+    while rem >= dlen {
+        rem -= dlen;
+        m += 1;
+        dlen = if m == 2 {
+            if year_len(y) == 366 {
+                29
+            } else {
+                28
+            }
+        } else if matches!(m, 4 | 6 | 9 | 11) {
+            30
+        } else {
+            31
+        };
+    }
+    (y, m, rem as u32 + 1)
+}
+
+/// Parita s `_parse_apache_ts` — forma DD/Mon/YYYY:HH:MM:SS ±ZZZZ.
+/// Validuje se jen FORMA (rozsahy HH/MM/SS ne — §C3); day ∈ 1..=31; měsíc z tabulky.
+/// Err = ValueError `calendar.timegm` pro rok "0000" (4-ciferný regex → jediný případ)
+/// se stejnou zprávou jako CPython: "year 0 is out of range".
+fn parse_apache_ts(ts: &str) -> Result<Option<i64>, String> {
+    let b = ts.as_bytes();
+    if b.len() != 26 {
+        return Ok(None);
+    }
+    let digits = |r: std::ops::Range<usize>| b[r].iter().all(|c| c.is_ascii_digit());
+    if !digits(0..2)
+        || b[2] != b'/'
+        || !b[3..6].iter().all(|c| c.is_ascii_alphabetic())
+        || b[6] != b'/'
+        || !digits(7..11)
+        || b[11] != b':'
+        || !digits(12..14)
+        || b[14] != b':'
+        || !digits(15..17)
+        || b[17] != b':'
+        || !digits(18..20)
+        || b[20] != b' '
+    {
+        return Ok(None);
+    }
+    if (b[21] != b'+' && b[21] != b'-') || !digits(22..26) {
+        return Ok(None);
+    }
+    let Some(month) = apache_month(&b[3..6]) else {
+        return Ok(None); // Python: _TS_MONTHS.get(mon) → None → řádek přeskočen
+    };
+    // Číselné pole je výše validováno (digits) — unwrap je bezpečný.
+    let day: u32 = std::str::from_utf8(&b[0..2]).unwrap().parse().unwrap();
+    if !(1..=31).contains(&day) {
+        return Ok(None); // Python: not 1 <= int(day) <= 31 → None
+    }
+    let year: i64 = std::str::from_utf8(&b[7..11]).unwrap().parse().unwrap();
+    if !(1..=9999).contains(&year) {
+        // parity CPython: timegm → datetime.date konstruktor (rok 0000) — propaguje se;
+        // zpráva přesně jako CPython 3.11 ValueError (probe E2-4 §B)
+        return Err("year 0 is out of range".to_string());
+    }
+    let hh: i64 = std::str::from_utf8(&b[12..14]).unwrap().parse().unwrap();
+    let mi: i64 = std::str::from_utf8(&b[15..17]).unwrap().parse().unwrap();
+    let ss: i64 = std::str::from_utf8(&b[18..20]).unwrap().parse().unwrap();
+    let off_hh: i64 = std::str::from_utf8(&b[22..24]).unwrap().parse().unwrap();
+    let off_mm: i64 = std::str::from_utf8(&b[24..26]).unwrap().parse().unwrap();
+    // CPython timegm je lineární v (dny, sekundy) → shoda s přímým součtem
+    let offset_s = (off_hh * 3600 + off_mm * 60) * if b[21] == b'+' { 1 } else { -1 };
+    Ok(Some(
+        civil_days(year, month, day) * 86_400 + hh * 3600 + mi * 60 + ss - offset_s,
+    ))
+}
+
+/// Parita s `_HTTP_VERSION_RE` fullmatch — `HTTP/x[.y]`.
+fn is_http_version(s: &str) -> bool {
+    let b = s.as_bytes();
+    if !b.starts_with(b"HTTP/") || b.len() < 6 {
+        return false; // "HTTP/" + alespoň jedna číslice
+    }
+    let rest = &b[5..];
+    let mut i = 0usize;
+    while i < rest.len() && rest[i].is_ascii_digit() {
+        i += 1;
+    }
+    if i == 0 {
+        return false; // HTTP/ bez číslic
+    }
+    if i == rest.len() {
+        return true; // HTTP/x ✓
+    }
+    if rest[i] != b'.' {
+        return false; // švinda za x (např. "HTTP/1x")
+    }
+    let mut j = i + 1; // .y — y musí mít ≥ 1 číslici a být na konci
+    while j < rest.len() && rest[j].is_ascii_digit() {
+        j += 1;
+    }
+    j > i + 1 && j == rest.len()
+}
+
+/// Parita s CPython `str.split()`: běhy whitespace jako jeden dělítko, žádné prázdné
+/// tokeny. Sada = CPython ISSPACE (ověřeno probe E2-4) — oproti Rust `split_whitespace`
+/// (White_Space) navíc 0x0B/0x0C/0x1C-0x1F a U+2028/U+2029; do request pole se může dostat U+001F.
+fn is_py_space(c: char) -> bool {
+    matches!(c as u32, 0x09..=0x0D | 0x1C..=0x20 | 0x85 | 0xA0 | 0x1680 | 0x2000..=0x200A | 0x2028 | 0x2029 | 0x202F | 0x205F | 0x3000)
+}
+
+fn py_split(s: &str) -> Vec<&str> {
+    let mut out: Vec<&str> = Vec::new();
+    let mut token_start: Option<usize> = None;
+    for (bi, c) in s.char_indices() {
+        if is_py_space(c) {
+            if let Some(st) = token_start.take() {
+                out.push(&s[st..bi]);
+            }
+        } else if token_start.is_none() {
+            token_start = Some(bi);
+        }
+    }
+    if let Some(st) = token_start {
+        out.push(&s[st..]);
+    }
+    out
+}
+
+/// Parita s `_parse_request` → (method, target, protocol|None); neplatný → None.
+fn parse_access_log_request(request: &str) -> Option<(String, String, Option<String>)> {
+    let tokens = py_split(request); // parity str.split() — ISSPACE sada (viz is_py_space)
+    if tokens.len() < 2 {
+        return None;
+    }
+    let method = tokens[0];
+    if !method.bytes().all(|c| c.is_ascii_alphabetic()) {
+        return None; // [A-Za-z]+ fullmatch (ASCII)
+    }
+    let rest = &tokens[1..];
+    let (protocol, target_tokens): (Option<&str>, &[&str]) =
+        if rest.len() >= 2 && is_http_version(rest.last().expect("len ≥ 2")) {
+            (Some(*rest.last().unwrap()), &rest[..rest.len() - 1])
+        } else {
+            (None, rest)
+        };
+    Some((
+        method.to_string(),
+        target_tokens.join(" "),
+        protocol.map(str::to_string),
+    ))
+}
+
+/// Jeden řádek → záznam (parity `_parse_line`; neplatný řádek → Ok(None)).
+/// Err = ValueError propagovaný z `calendar.timegm` (rok "0000" — parity reference).
+fn parse_access_log_line(line: &str) -> Result<Option<AccessLogRecord>, String> {
+    let Some(m) = access_log_line_re().captures(line) else {
+        return Ok(None);
+    };
+    let ts_raw: &str = m.name("ts").expect("static pattern má group 'ts'").as_str();
+    let Some(ts_epoch) = parse_apache_ts(ts_raw)? else {
+        return Ok(None); // Python: ts_epoch is None → řádek přeskočen
+    };
+    let Some((method, target, protocol)) =
+        parse_access_log_request(m.name("request").expect("group 'request'").as_str())
+    else {
+        return Ok(None);
+    };
+    let dash = |v: &str| -> Option<String> {
+        if v == "-" {
+            None
+        } else {
+            Some(v.to_string())
+        }
+    };
+    let size_raw: &str = m.name("size").expect("group 'size'").as_str();
+    // Python int(size_raw) tu nikdy nesele (regex garantuje [0-9]+); u128 pokrývá
+    // libovolně velký reálný soubor (parity libovolná velikost — corpus ≤ 2^64)
+    let size: Option<u128> = if size_raw == "-" {
+        None
+    } else {
+        size_raw.parse().ok()
+    };
+    Ok(Some((
+        m.name("ip").expect("group 'ip'").as_str().to_string(),
+        dash(m.name("user").expect("group 'user'").as_str()),
+        ts_raw.to_string(),
+        ts_epoch,
+        method,
+        target,
+        protocol,
+        // u32 — [0-9]{3} ≤ 999 garantováno regexem
+        m.name("status")
+            .expect("group 'status'")
+            .as_str()
+            .parse()
+            .unwrap(),
+        size,
+        dash(m.name("referer").expect("group 'referer'").as_str()),
+        dash(m.name("ua").expect("group 'ua'").as_str()),
+    )))
+}
+
+/// Parita s CPython `bytes.decode('utf-8', 'replace')` — stavový automat ověřený probe E2-4
+/// (~20 případů). Liší se od Rust `from_utf8_lossy`: neúplná sekvence (EOF nebo non-cont byte)
+/// → JEDEN U+FFFD za celý pokus; early range porušení 2. bajtu (E0→≥A0, ED→≤9F, F0→≥90, F4→≤8F)
+/// → jeden U+FFFD za každý konzumnovaný byte včetně porušujícího.
+fn py_utf8_decode_lossy(data: &[u8]) -> String {
+    let n = data.len();
+    // ASCII fast path: bez bajtů ≥ 0x80 je vstup trivialně validní UTF-8 a stavový
+    // automat by vrátil identický výstup (byte → stejný char) — memcpy místo push/byte.
+    if !data.iter().any(|&b| b >= 0x80) {
+        return String::from_utf8(data.to_vec()).expect("all-ASCII je validní UTF-8");
+    }
+    let mut out = String::with_capacity(n);
+    let mut i = 0usize;
+    while i < n {
+        let b = data[i];
+        if b < 0x80 {
+            out.push(b as char);
+            i += 1;
+            continue;
+        }
+        // (očekávané poč. cont bajtů, povolený rozsah 2. bajtu) — parity CPython early checks
+        let spec: Option<(usize, u8, u8)> = match b {
+            0xC2..=0xDF => Some((1, 0x80, 0xBF)),
+            0xE0 => Some((2, 0xA0, 0xBF)),
+            0xED => Some((2, 0x80, 0x9F)),
+            0xF0 => Some((3, 0x90, 0xBF)),
+            0xF4 => Some((3, 0x80, 0x8F)),
+            0xE1..=0xEC | 0xEE..=0xEF => Some((2, 0x80, 0xBF)),
+            0xF1..=0xF3 => Some((3, 0x80, 0xBF)),
+            // osamělý cont byte nebo neplatný lead C0/C1/F5-FF → jeden U+FFFD za bajt
+            _ => None,
+        };
+        let Some((need, lo2, hi2)) = spec else {
+            out.push('\u{FFFD}');
+            i += 1;
+            continue;
+        };
+        // konzumace cont bajtů (parity CPython s_utf8_decode); k = již konzumnováno
+        let mut j = i + 1usize;
+        let mut k = 0usize;
+        loop {
+            if k == need {
+                break; // kompletní — sestavení níže (early checks garantují validitu)
+            }
+            if j >= n {
+                // EOF uprostřed sekvence → jeden U+FFFD za celý pokus (parity CPython)
+                out.push('\u{FFFD}');
+                i = n;
+                break;
+            }
+            let c = data[j];
+            let is_cont = (0x80..=0xBF).contains(&c);
+            if k == 0 && !(lo2..=hi2).contains(&c) {
+                if is_cont {
+                    // early porušení 2. bajtu → jeden U+FFFD za každý byte včetně porušujícího
+                    for _ in 0..(j - i + 1) {
+                        out.push('\u{FFFD}');
+                    }
+                    j += 1;
+                } else {
+                    // vůbec ne cont byte → jeden U+FFFD, restart od útočícího bajtu
+                    out.push('\u{FFFD}');
+                }
+                i = j;
+                break;
+            }
+            if is_cont {
+                k += 1;
+                j += 1;
+                continue;
+            }
+            // non-cont uprostřed sekvence → jeden U+FFFD, restart od útočícího bajtu (parity CPython)
+            out.push('\u{FFFD}');
+            i = j;
+            break;
+        }
+        if k == need {
+            let mut v: u32 = match need {
+                1 => u32::from(b & 0x1F),
+                2 => u32::from(b & 0x0F),
+                _ => u32::from(b & 0x07),
+            };
+            for t in 0..need {
+                v = (v << 6) | u32::from(data[i + 1 + t] & 0x3F);
+            }
+            out.push(char::from_u32(v).expect("early checks garantují validní code point"));
+            i = j;
+        }
+    }
+    out
+}
+
+/// E2-4 core — combined access log → záznamy (parity `parse_access_log_text`).
+/// Err: (a) v prvních 4096 B není žádný combined řádek, (b) ValueError timegm (rok "0000")
+/// — obě se propague až k volajícímu, přesně jako reference.
+pub fn parse_access_log_core(
+    data: &[u8],
+    max_events: usize,
+) -> Result<Vec<AccessLogRecord>, String> {
+    let head_len = data.len().min(4096);
+    let head_text = py_utf8_decode_lossy(&data[..head_len]); // parity decode('utf-8', 'replace')
+    if !access_log_head_re().is_match(&head_text) {
+        return Err("Access log combined řádek nenalezen".to_string()); // stejná zpráva jako reference
+    }
+    let text = py_utf8_decode_lossy(data); // parity decode('utf-8', 'replace')
+    let mut out: Vec<AccessLogRecord> = Vec::new();
+    for line in split_lines(&text) {
+        if out.len() >= max_events {
+            break;
+        }
+        match parse_access_log_line(line) {
+            Ok(Some(rec)) => out.push(rec),
+            Ok(None) => {}           // neplatný řádek — parity reference (přeskočit)
+            Err(e) => return Err(e), // ValueError — propaguje, parity reference
+        }
+    }
+    Ok(out)
+}
+
+// ── E2-4: MAM prefetch (parity win_prefetch.py — byte-for-byte) ──────────────
+
+fn u32le(b: &[u8], off: usize) -> u32 {
+    u32::from_le_bytes([b[off], b[off + 1], b[off + 2], b[off + 3]])
+}
+
+fn u64le(b: &[u8], off: usize) -> u64 {
+    u64::from_le_bytes([
+        b[off],
+        b[off + 1],
+        b[off + 2],
+        b[off + 3],
+        b[off + 4],
+        b[off + 5],
+        b[off + 6],
+        b[off + 7],
+    ])
+}
+
+/// Parita s CPython `datetime(1601,1,1,tzinfo=utc) + timedelta(microseconds=ft//10)` → `.isoformat()`.
+/// Hranice = µs od 1601 do `datetime.max` (9999-12-31T23:59:59.999999+00:00) — NENÍ
+/// `timedelta.max`: datetime sáčí dříve. Ověřeno probe E2-4 včetně hranice ±1 µs.
+const FT_MAX_MICROS: u128 = 265_046_774_399_999_999;
+
+fn filetime_to_iso(ft: u64) -> Option<String> {
+    if ft == 0 || (ft as u128) > 0x7_FFFF_FFFF_FFFF_FFFF {
+        return None; // Python: ft <= 0 or ft > MAX → None
+    }
+    let micros = (ft as u128) / 10;
+    if micros > FT_MAX_MICROS {
+        return None; // Python OverflowError → None
+    }
+    /// Dny od 1601-01-01 do 1970-01-01 (= 134_774, ověřeno probe E2-4).
+    const DAYS_1601_TO_1970: i64 = civil_days(1970, 1, 1) - civil_days(1601, 1, 1);
+    let secs_total = micros / 1_000_000; // od 1601 (FILETIME epoch)
+    let rem_micros = (micros % 1_000_000) as u32;
+    let days_since_1601 = secs_total as i64 / 86_400; // ≥ 0
+    let tod = secs_total as i64 % 86_400; // ≥ 0 (micros ≥ 0)
+    let (y, m, d) = civil_from_days(days_since_1601 - DAYS_1601_TO_1970);
+    let hh = tod / 3600;
+    let mm = (tod % 3600) / 60;
+    let ss = tod % 60;
+    let mut s = format!("{y:04}-{m:02}-{d:02}T{hh:02}:{mm:02}:{ss:02}");
+    if rem_micros > 0 {
+        s.push_str(&format!(".{rem_micros:06}")); // CPython isoformat — vždy 6 míst (probe E2-4)
+    }
+    s.push_str("+00:00");
+    Some(s)
+}
+
+/// Parita s `bytes.decode('utf-16-le', 'replace')` — osamělý surrogate → U+FFFD.
+fn utf16le_decode(data: &[u8]) -> String {
+    let mut out = String::with_capacity(data.len() / 2);
+    let mut i = 0usize;
+    while i + 1 < data.len() {
+        let u = u16::from_le_bytes([data[i], data[i + 1]]);
+        if (0xD800..=0xDBFF).contains(&u) && i + 3 < data.len() {
+            let lo = u16::from_le_bytes([data[i + 2], data[i + 3]]);
+            if (0xDC00..=0xDFFF).contains(&lo) {
+                // cp ∈ [U+10000, U+10FFFF] — vždy validní
+                out.push(
+                    char::from_u32(0x1_0000 + (((u as u32 - 0xD800) << 10) | (lo as u32 - 0xDC00)))
+                        .unwrap(),
+                );
+                i += 4;
+                continue;
+            }
+        }
+        out.push(char::from_u32(u as u32).unwrap_or('\u{FFFD}')); // osamělý surrogate → U+FFFD (parity 'replace')
+        i += 2;
+    }
+    // lichý závěrečný byte → U+FFFD (parity s CPython decode('utf-16-le','replace'))
+    if data.len() % 2 == 1 {
+        out.push('\u{FFFD}');
+    }
+    out
+}
+
+/// Parita s `_iter_utf16_strings` — null-terminated UTF-16LE stringy, min délka 3 znaků.
+fn iter_utf16_strings(data: &[u8]) -> Vec<String> {
+    let n = data.len();
+    let mut out = Vec::new();
+    let mut i = 0usize;
+    while i + 2 <= n {
+        let ch = u16::from_le_bytes([data[i], data[i + 1]]);
+        if (32..=126).contains(&(ch as u32)) || (ch as u32) > 0x400 {
+            // Python: 32 <= c < 127 or c > 0x400
+            let mut end = i;
+            while end + 2 <= n && u16::from_le_bytes([data[end], data[end + 1]]) != 0 {
+                end += 2;
+            }
+            if (end - i) / 2 >= 3 {
+                out.push(utf16le_decode(&data[i..end]));
+                i = end + 2;
+            } else {
+                i += 2;
+            }
+        } else {
+            i += 2;
+        }
+    }
+    out
+}
+
+const HUFF_NONE: i32 = -1;
+
+#[derive(Clone, Copy)]
+struct HuffNode {
+    left: i32,
+    right: i32,
+    sym: Option<u16>, // None = interní uzel
+}
+
+/// Parita s `_build_tree` — kanonická Huffman decode tree z 256 B code-length tabulky.
+fn build_tree(buf: &[u8]) -> Result<Vec<HuffNode>, String> {
+    let mut nodes: Vec<HuffNode> = vec![
+        HuffNode {
+            left: HUFF_NONE,
+            right: HUFF_NONE,
+            sym: None
+        };
+        1024
+    ];
+    // Python `[[NONE,NONE,None]] * 1024` — předalokovaná aréna (kořen index 0)
+    let mut symbols: Vec<(u32, u16)> = Vec::with_capacity(512);
+    // volající garantuje len(buf) == 256 (guard v xpress_decompress) → enumerate = přesná parity
+    for (i, &c) in buf.iter().enumerate() {
+        symbols.push(((c & 0x0F) as u32, (i * 2) as u16));
+        symbols.push(((c >> 4) as u32, (i * 2 + 1) as u16));
+    }
+    symbols.sort(); // Python tuple sort: (length, symbol_id) — unikátní id → deterministické
+
+    let mut start = 0usize;
+    while start < symbols.len() && symbols[start].0 == 0 {
+        start += 1;
+    }
+
+    let mut mask: u32 = 0;
+    let mut bits: u32 = 1;
+    let mut tree_index = 1usize;
+    for &(length, symbol) in &symbols[start..] {
+        // slice [start..512] — Python clampuje stejně
+        if tree_index >= 1024 {
+            return Err("invalid Huffman table (over-subscribed)".into());
+        }
+        nodes[tree_index] = HuffNode {
+            left: HUFF_NONE,
+            right: HUFF_NONE,
+            sym: Some(symbol),
+        };
+        let shift = length as i32 - bits as i32;
+        if shift > 0 {
+            // parity Python `(mask << shift) & 0xFFFFFFFF`: u32 shift už wrapuje → mask je identity
+            mask <<= shift;
+        } else if shift < 0 {
+            mask >>= ((-shift) & 31) as u32; // Python: mask >>= (-shift) & 31
+        }
+        bits = length;
+        // add_leaf — sestup od kořene, interní uzly se alokují za leaf slotem (aréna)
+        let mut cur = 0usize;
+        let mut i = tree_index + 1;
+        let mut b = bits;
+        while b > 1 {
+            b -= 1;
+            let childidx = ((mask >> b) & 1) as usize;
+            let existing = if childidx == 0 {
+                nodes[cur].left
+            } else {
+                nodes[cur].right
+            };
+            if existing == HUFF_NONE {
+                if i >= 1024 {
+                    return Err("invalid Huffman table (arena overflow)".into());
+                }
+                nodes[i] = HuffNode {
+                    left: HUFF_NONE,
+                    right: HUFF_NONE,
+                    sym: None,
+                };
+                if childidx == 0 {
+                    nodes[cur].left = i as i32;
+                } else {
+                    nodes[cur].right = i as i32;
+                }
+                i += 1;
+            }
+            // parity Python `cur = nodes[cur][childidx]` — přečtení PO alokaci (descent do nového uzlu)
+            cur = if childidx == 0 {
+                nodes[cur].left as usize
+            } else {
+                nodes[cur].right as usize
+            };
+        }
+        if i >= 1024 {
+            return Err("invalid Huffman table (arena overflow)".into());
+        }
+        if mask & 1 == 0 {
+            nodes[cur].left = tree_index as i32;
+        } else {
+            nodes[cur].right = tree_index as i32;
+        }
+        tree_index = i;
+        // parity Python `(mask + 1) & 0xFFFFFFFF` → wrapping_add (u32 wrap, správné i v debug profilu)
+        mask = mask.wrapping_add(1);
+    }
+    Ok(nodes)
+}
+
+/// Parita s `_BitStream` — 32-bit okno, refill po 16 bitech LE; byte kurzor sdílen
+/// s extended reads (read_byte/read16).
+struct BitStream<'a> {
+    data: &'a [u8],
+    pos: usize,
+    mask: u32,
+    bits: i32,
+}
+
+impl<'a> BitStream<'a> {
+    fn new(data: &'a [u8]) -> Self {
+        Self {
+            data,
+            pos: 0,
+            mask: 0,
+            bits: 0,
+        }
+    }
+
+    /// Parita `read16` — u16 LE; < 2 zbývající byty → shift + doplnění nulou.
+    fn read16(&mut self) -> u32 {
+        let avail = self.data.len().saturating_sub(self.pos);
+        let v: u32 = match avail {
+            0 => 0,
+            1 => (self.data[self.pos] as u32) << 8,
+            _ => self.data[self.pos] as u32 | ((self.data[self.pos + 1] as u32) << 8),
+        };
+        self.pos += avail.min(2);
+        // parity `& 0xFFFFFFFF`: u32 postavený z ≤ 2 B je už < 2^16 → mask byl identity
+        v
+    }
+
+    fn init(&mut self) {
+        // parity `& 0xFFFFFFFF`: (≤0xFFFF)<<16 + ≤0xFFFF ≤ 0xFFFFFFFF → u32 bez přetečení, mask identity
+        self.mask = (self.read16() << 16) + self.read16();
+        self.bits = 32;
+    }
+
+    fn lookup(&self, n: u32) -> u32 {
+        if n == 0 {
+            return 0;
+        }
+        (self.mask >> (32 - n)) & ((1 << n) - 1)
+    }
+
+    fn skip(&mut self, n: u32) {
+        // parity `& 0xFFFFFFFF`: u32 shift wrapuje; n ≤ 15 garantováno volajícími (decode/skip(offset_bits))
+        self.mask <<= n;
+        self.bits -= n as i32;
+        if self.bits < 16 {
+            // parity `(self.mask + ...) & 0xFFFFFFFF` → wrapping_add (u32 wrap v libovolném profilu)
+            self.mask = self
+                .mask
+                .wrapping_add(self.read16() << (16 - self.bits as u32));
+            self.bits += 16;
+        }
+    }
+
+    fn read_byte(&mut self) -> u8 {
+        let b = if self.pos < self.data.len() {
+            self.data[self.pos]
+        } else {
+            0
+        };
+        self.pos += 1;
+        b
+    }
+
+    /// Parita `match_length` — nibble==15 → +byte (výsledek ==270 → u16).
+    fn match_length(&mut self, nibble: u32) -> usize {
+        let mut length = nibble;
+        if length == 15 {
+            length = self.read_byte() as u32 + 15;
+            if length == 270 {
+                length = self.read16();
+            }
+        }
+        (length + 3) as usize
+    }
+
+    /// Parita `decode` — MSB-first sestup stromem; přerušený odkaz → symbol 0
+    /// (dokumentovaný quirk referenční cesty).
+    fn decode(&mut self, nodes: &[HuffNode]) -> u16 {
+        let mut node = 0usize;
+        while nodes[node].sym.is_none() {
+            let bit = self.lookup(1);
+            self.skip(1);
+            let nxt = if bit == 0 {
+                nodes[node].left
+            } else {
+                nodes[node].right
+            };
+            if nxt == HUFF_NONE {
+                return 0;
+            }
+            node = nxt as usize;
+        }
+        nodes[node].sym.expect("listový uzel")
+    }
+}
+
+/// Parita s `xpress_huffman_decompress` (MS-XCA §2.2.4).
+pub fn xpress_decompress(compressed: &[u8], decompressed_size: usize) -> Result<Vec<u8>, String> {
+    let mut dst: Vec<u8> = Vec::with_capacity(decompressed_size.min(1 << 20));
+    let mut bs = BitStream::new(compressed);
+
+    while bs.pos < compressed.len() && dst.len() < decompressed_size {
+        if compressed.len() - bs.pos < 256 {
+            return Err("truncated Huffman table".into());
+        }
+        let tree = build_tree(&compressed[bs.pos..bs.pos + 256])?;
+        bs.pos += 256;
+        bs.init();
+
+        let mut produced: usize = 0;
+        while produced < (1 << 16) && dst.len() < decompressed_size {
+            // Pravý EOF: žádné souborové byty nezbyvají a v okně je < 8 bitů (parity reference)
+            if bs.pos >= compressed.len() && bs.bits < 8 {
+                break;
+            }
+            let symbol = bs.decode(&tree);
+            if (symbol as u32) < 256 {
+                dst.push(symbol as u8);
+                produced += 1;
+                continue;
+            }
+            let sym = (symbol - 256) as u32;
+            let offset_bits = ((sym >> 4) & 0x0F) as usize;
+            let offset = (1usize << offset_bits) + bs.lookup(offset_bits as u32) as usize;
+            let length = bs.match_length(sym & 0x0F);
+            bs.skip(offset_bits as u32);
+
+            if offset == 0 || offset > dst.len() {
+                return Err("bad match offset".into());
+            }
+            // byte-wise překrývající kopie (parity smyčky `dst.extend(dst[start:start+n])`)
+            for _ in 0..length {
+                let src = dst.len() - offset;
+                dst.push(dst[src]);
+            }
+            produced += length;
+        }
+    }
+    dst.truncate(decompressed_size); // Python: bytes(dst[:decompressed_size]) — kratší zůstává krátký
+    Ok(dst)
+}
+
+/// MAM .pf záznam (pořadí polí = klíče python dictu `parse_prefetch`).
+pub type PrefetchRecord = (
+    String,         // program
+    u32,            // version
+    u32,            // run_count
+    Vec<String>,    // last_run_times (ISO 8601 UTC)
+    Option<u32>,    // volume_serial
+    Option<String>, // device_path
+    u32,            // n_metrics
+    Vec<String>,    // loaded_files (cap 50)
+);
+
+/// E2-4 core — MAM .pf → záznam (parity `parse_prefetch`; Err = strukturně neplatný
+/// soubor, tj. referenční cesta vrátí None).
+pub fn parse_prefetch_core(data: &[u8]) -> Result<PrefetchRecord, String> {
+    if data.len() < 8 || &data[..4] != b"MAM\x04" {
+        return Err("MAM magic".into());
+    }
+    let uncompressed_size = u32le(&data[4..], 0) as usize;
+    let plain =
+        xpress_decompress(&data[8..], uncompressed_size).map_err(|e| format!("LZXPRESS: {e}"))?;
+    if plain.len() < 84 {
+        return Err("payload < 84 B".into());
+    }
+    let version = u32le(&plain, 0);
+    if &plain[4..8] != b"SCCA" {
+        return Err("missing SCCA signature at @4".into());
+    }
+
+    // program: fixed 60 B slot od @16 (UTF-16LE 'replace', rstrip NUL) — parity
+    let program = utf16le_decode(&plain[16..76])
+        .trim_end_matches('\0')
+        .to_string();
+
+    let fi = &plain[84..];
+    if fi.len() < 120 {
+        return Err("file info < 120 B".into());
+    }
+    let n_metrics = u32le(fi, 4);
+    let fname_str_off = u32le(fi, 16) as usize;
+    let fname_str_size = u32le(fi, 20) as usize;
+    let vol_off = u32le(fi, 24) as usize;
+    let n_vols = u32le(fi, 28);
+
+    // last run times (8 × FILETIME @ fi+44) — přidávají se jen validní (parity `if iso:`)
+    let mut last_runs: Vec<String> = Vec::new();
+    for i in 0..8usize {
+        if let Some(iso) = filetime_to_iso(u64le(fi, 44 + 8 * i)) {
+            last_runs.push(iso);
+        }
+    }
+
+    let run_count = u32le(fi, 116);
+
+    // volume info — parity reference (volume_serial se nastaví i bez device pathu)
+    let mut volume_serial: Option<u32> = None;
+    let mut device_path: Option<String> = None;
+    if vol_off > 0 && vol_off < plain.len() && n_vols > 0 {
+        let ve = &plain[vol_off..];
+        if ve.len() >= 20 {
+            let dev_str_off = u32le(ve, 0) as usize;
+            let n_chars = u32le(ve, 4);
+            volume_serial = Some(u32le(ve, 16));
+            if dev_str_off > 0 && n_chars > 0 {
+                let spos = dev_str_off; // už usize (u32le as usize výše) — bez redundantního castu
+                if spos + (n_chars as usize) * 2 <= ve.len() {
+                    device_path = Some(
+                        utf16le_decode(&ve[spos..spos + (n_chars as usize) * 2])
+                            .trim_end_matches('\0')
+                            .to_string(),
+                    );
+                }
+            }
+        }
+    }
+
+    // loaded files — defenzivní extrakce (parity `_iter_utf16_strings`), cap 50
+    let loaded_files: Vec<String> = if fname_str_off > 0 && fname_str_size > 0 {
+        let fs_end = (fname_str_off + fname_str_size).min(plain.len());
+        iter_utf16_strings(&plain[fname_str_off..fs_end])
+    } else {
+        Vec::new()
+    };
+
+    Ok((
+        program,
+        version,
+        run_count,
+        last_runs,
+        volume_serial,
+        device_path,
+        n_metrics,
+        loaded_files.into_iter().take(50).collect(),
+    ))
+}
+
+/// E2-4 — combined access log přes Rust core (parity STP-081; GIL uvolněné po celou dobu).
+#[pyfunction]
+fn parse_access_log(
+    data: PyBackedBytes,
+    max_events: usize,
+    py: Python<'_>,
+) -> PyResult<Vec<AccessLogRecord>> {
+    let result = py.detach(|| parse_access_log_core(&data, max_events));
+    result.map_err(pyo3::exceptions::PyValueError::new_err)
+}
+
+/// E2-4 — MAM prefetch přes Rust core (GIL uvolněné po celou dobu). Err → ValueError
+/// (strukturně neplatný soubor; python strana konvertuje na graceful None — parity reference).
+#[pyfunction]
+fn parse_prefetch(data: PyBackedBytes, py: Python<'_>) -> PyResult<PrefetchRecord> {
+    let result = py.detach(|| parse_prefetch_core(&data));
+    result.map_err(pyo3::exceptions::PyValueError::new_err)
 }
 
 #[pymodule]
@@ -407,6 +1379,9 @@ fn stopa_core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(block_dedupe, m)?)?;
     m.add_function(wrap_pyfunction!(block_dedupe_files, m)?)?;
     m.add_function(wrap_pyfunction!(rust_version, m)?)?;
+    // E2-4 — access log + MAM prefetch parsery (STP-081 / win_prefetch parity)
+    m.add_function(wrap_pyfunction!(parse_access_log, m)?)?;
+    m.add_function(wrap_pyfunction!(parse_prefetch, m)?)?;
     Ok(())
 }
 

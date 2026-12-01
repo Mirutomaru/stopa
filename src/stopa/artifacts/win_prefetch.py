@@ -263,6 +263,28 @@ def parse_prefetch(data: bytes) -> dict | None:
         volume_serial, device_path, n_metrics, loaded_files.
         Nebo None při selhání.
     """
+    # E2-4: Rust core fast path — bitová parity s referenční cestou níže
+    from stopa.core import rust_core  # lazy — bez cyklu při načtení modulu
+
+    try:
+        rec = rust_core.parse_prefetch(data)
+    except ValueError:
+        log.debug("LZXPRESS/MAM struktura selhala přes Rust core")
+        return None
+    if rec is not None:
+        (program, version, run_count, last_runs, volume_serial, device_path, n_metrics, loaded_files) = rec
+        return {
+            "program": program,
+            "version": version,
+            "run_count": run_count,
+            "last_run_times": last_runs,
+            "volume_serial": volume_serial,
+            "device_path": device_path,
+            "n_metrics": n_metrics,
+            "loaded_files": loaded_files,
+        }
+
+    # Referenční cesta (čistý Python) — fallback, když core není dostupné.
     if len(data) < 8 or data[:4] != MAM_MAGIC:
         return None
 
