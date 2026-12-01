@@ -187,11 +187,35 @@ TimelineIntel, AttackMap, Entities, ArtifactDetail) — sdílený filter state.
 C3 validační status, odkazy na egress/audit záznamy.
 
 ### E3-3 Analytické poznámky/tagy/revize na úrovni případu i artefaktu s RBAC a
-audit logováním (nová tabulka `annotations` → migrace schématu v30, fail-closed).
+audit logováním (nová tabulka `annotations` → migrace schématu **v31** — E4-3
+obsadilo v30 konektory, fail-closed).
 
 ### E4-3 Konektory: řízený/bezpečný sběr důkazů + obousměrné napojení na
 DFIR/threat-intel ekosystém — design doc nejdřív (write-blocker/karanténa/seal/
-egress záruky nesmí klesnout).
+egress záruky nesmí klesnout). — **DONE**
+
+**DONE 2026-12-02 (`420eb9f`)** — Connector = pojmenovaná versionovaná I/O hranice
+STOPA ↔ vnější svět (DFIR nástroje, intel feedy) se sběrovým cyklem fail-closed:
+karanténa → validace → seal → ingest; vnější data do case DB nedostanou dokud
+neprojdou všemi třemi bránami. Design doc `docs/EVOLUTION_E4_3_CONNECTORS.md`
+(Cíl/Stav/Návrh/Chování/Testy+AK dle P2_DESIGNS). Čistá doména `domain/connector.py`
+(ConnectorSpec + CollectionItem; totální automat discovered→quarantined→validated→sealed→ingested
++ reject — reject po sealed = ConnectorStateError: HMAC už je v chainu, žádný osiřelý seal;
+quarantine_digest = SHA-256 kanonického JSON šarže) + `data/connector_repository.py`
+(pattern F5.4 WriteBlockerRepository; multi-tenant izolace přes case_id; item nese
+quarantined_path do karantény mimo case DB dokud nevalidován). Migrace **v30**
+(SCHEMA_VERSION 29→30): tabulky connectors/connector_items idempotentní + ON DELETE CASCADE;
+E3-3 `annotations` posunuto na v31. CLI read-only povrch `stopa connector list <case_id> [--json]`
+(tvrdé operace = repository API pro konkrétní konektory — follow-up E5-2 Volatility 3 /
+E5-3 STIX feed); i18n cli.h.366–368 cs+en; goldeny p14/p48 regen buildery testů; 6 historických
+schema pinů posunuto v29→v30 (stp041_wave3, p02, p04, p24, p25, p33). Invarianty: write-blocker/
+karanténa/seal/egress beze změny (BC — aditivní tabulky + nový CLI povrch; f54/evidence suite zelená).
+40 nových testů tests/test_e43_connectors.py (doména / repository tmp CaseDB / migrace v30 / CLI);
+cílený gate e43+p14+p48+b7+wave3+f54+evidence+p02/p04/p24/p25/p33 = 280p EXIT=0, ruff clean;
+CI run 46760869800 (SHA `420eb9f`) = kódové joby všechny green, jediné selhání macOS smoke
+cancelled runner timeoutem (15 min 01 s, failure_reason None) — třetí instance téhož infra flaku
+(předchozí runs 46630441962, 46655542286). FULL suite EXIT=0 — 6165 passed / 2 skipped (+40).
+Detail: `.stopa-dev/NEXT_ACTION.md`.
 
 ## Invarianty (žádné vylepšení je nesmí oslabit)
 - ~51 `_require(case_id=...)` guardů + multi-tenant izolace,
@@ -212,4 +236,4 @@ egress záruky nesmí klesnout).
 | E2-4 | DONE 2026-12-01 | `5689499..95bde37` | parity 24/24 v CI rust-parity; subset 356p EXIT=0, ruff clean; FULL EXIT=0 6079p/2s |
 | E4-1 | DONE 2026-12-01 | `eecf582` | 17 nových testů, cíleně e41+p04+p14+p48+b7 = 76p EXIT=0, ruff clean; FULL EXIT=0 6096p/2s |
 | E4-2 | DONE 2026-12-01 | `9a99314` (fix `0e062a6`) | 29 nových testů, cíleně e42+… = 354p EXIT=0, ruff clean; FULL EXIT=0 6125p/2s (+29) |
-| E4-3 | TODO (fáze 3) | — | — |
+| E4-3 | DONE 2026-12-02 | `420eb9f` | 40 nových testů, cílený gate e43+… = 280p EXIT=0, ruff clean; FULL EXIT=0 6165p/2s (+40) |
