@@ -39,10 +39,12 @@ import logging
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from stopa.domain.times import from_unix
-from stopa.models import Artifact
+
+if TYPE_CHECKING:  # runtime: parsovací cesta bez pydanticu (lazy import v build_*)
+    from stopa.models import Artifact
 
 logger = logging.getLogger(__name__)
 
@@ -250,7 +252,13 @@ def is_access_log_file(name: str, head: bytes = b"") -> bool:
 
 
 def build_access_log_artifacts(events: list[AccessLogEvent]) -> list[Artifact]:
-    """ČISTÁ funkce: z událostí vytvoří artifacty (access_log_entry)."""
+    """ČISTÁ funkce: z událostí vytvoří artifacty (access_log_entry).
+
+    Lazy import ``stopa.models`` — parsovací cesta zůstává bez pydanticu
+    (minimální P4-1 profil / CI rust-parity venv s `--no-deps`).
+    """
+    from stopa.models import Artifact  # lazy — viz docstring
+
     artifacts: list[Artifact] = []
     for e in events:
         try:

@@ -225,7 +225,9 @@ jobs:
             --compatibility manylinux_2_28 -o ../dist-rust/
           cd ..
           /venv-p410/bin/pip install dist-rust/*.whl
-          # stopa bez extras (core) — parity testy potřebují jen stdlib + stopa core
+          # stopa bez extras (core) — parity testy potřebují jen stdlib + stopa core.
+          # Kontrakt: parse cesty access_log/win_prefetch jsou bez pydanticu
+          # (Artifact import lazy v build_*_artifacts) — jinak collection selže.
           /venv-p410/bin/pip install -e . --no-deps
 
       # F2.1 + E2-4 parity: Rust vs Python referenční cesta (hashing, carving,

@@ -43,8 +43,10 @@ import logging
 import struct
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from stopa.models import Artifact
+if TYPE_CHECKING:  # runtime: parsovací cesta bez pydanticu (lazy import v build_*)
+    from stopa.models import Artifact
 
 log = logging.getLogger("stopa.artifacts.win_prefetch")
 
@@ -394,7 +396,13 @@ def _iter_utf16_strings(data: bytes) -> list[str]:
 
 
 def build_prefetch_artifacts(path: Path, parsed: dict) -> list[Artifact]:
-    """Vytvoří Artifact záznamy z parsovaného .pf souboru."""
+    """Vytvoří Artifact záznamy z parsovaného .pf souboru.
+
+    Lazy import ``stopa.models`` — parsovací cesta zůstává bez pydanticu
+    (minimální P4-1 profil / CI rust-parity venv s `--no-deps`).
+    """
+    from stopa.models import Artifact  # lazy — viz docstring
+
     arts: list[Artifact] = []
     program = parsed.get("program", "")
 
