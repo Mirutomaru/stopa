@@ -2,7 +2,7 @@
 
 Architektura (OLTP/OLAP split):
 - **SQLite** zůstává single source of truth (cases, files, artifacts, audit_log, FTS5).
-- **DuckDB** čte case DB přes ``ATTACH ... (TYPE SQLITE)`` a materiálové native
+- **DuckDB** čte case DB přes ``ATTACH ... (TYPE SQLITE, READ_ONLY)`` a materiálové native
   tabulky (timeline_events/entities/correlations) postaví explicitním refreshem —
   DuckDB 2.x nepodporuje CREATE MATERIALIZED VIEW, proto je materiálový stav
   odvozený artefakt v ``<case>.duckdb`` vedle case DB.
@@ -67,9 +67,18 @@ def drop_case_analytics(db_path: str | Path) -> bool:
         try:
             duckdb_file.unlink()
             return True
-        except OSError as exc:
+        except OSError as exc:  # unlink může selhat na zamčeném souboru
             logger.warning("DuckDB unlink selhalo pro %s: %s", duckdb_file, exc)
-            return False
+    # E2-3: DuckDB 2.x store si vede interní WAL; po čistém close by měl zmizet
+    # (checkpoint), ale po crashu procesu zůstává — pinujeme invariant "odvozený
+    # artefakt po smazání případu musí zmizet" i pro něj, aby se next open nedorazil
+    # na osiřelý WAL bez store souboru.
+    wal_file = Path(str(duckdb_file) + ".wal")
+    if wal_file.exists():
+        try:
+            wal_file.unlink()
+        except OSError as exc:  # unlink může selhat na zamčeném souboru
+            logger.warning("DuckDB WAL unlink selhalo pro %s: %s", wal_file, exc)
     return False
 
 
@@ -103,8 +112,15 @@ def _shared_connection(duckdb_file: Path, sqlite_file: Path) -> tuple[Any, str]:
                 existing = [row[0] for row in con.fetchall()]
             except Exception:  # noqa: BLE001 — SHOW se může nedařit v prázdném DB
                 existing = []
-            if alias not in existing:
-                con.execute(f"ATTACH ? AS {alias} (TYPE SQLITE)", [str(sqlite_file)])
+            if alias in existing:
+                # E2-3: staré .duckdb mohlo mít RW ATTACH — odvozený artefakt,
+                # re-ATTACH je levná metadata operace a normalizuje přístup na RO
+                con.execute(f"DETACH {alias}")
+            # E2-3: READ_ONLY — čtenář nemusí psát do čteného. RW ATTACH u WAL case DB
+            # vytvářel/checkpointoval/mazal -wal/-shm BĚhem readů materiálování →
+            # O(1) signatura (mtime_ns+size main+WAL) se trvale samo-zneplatňovala a
+            # každá OLAP query spouštěla full re-materiálování (~0.35 s @ 500k událostí).
+            con.execute(f"ATTACH ? AS {alias} (TYPE SQLITE, READ_ONLY)", [str(sqlite_file)])
             _CONNS[key] = con
         return con, _attach_alias(sqlite_file)
 
