@@ -148,6 +148,21 @@ ATTACK_MAP: dict[str, tuple[str, ...]] = {
     "win_driver": ("T1497",),           # kernel drivery často anti-VM/rootkit
 }
 
+
+def attack_type_map() -> dict[str, list[str]]:
+    """E3-1 — inverze ``ATTACK_MAP``: technika → seřazené artifact typy.
+
+    Pro křížové filtrování v SPA (Timeline/ArtifactDetail): událost s daným
+    ``event_type`` patří pod vybranou ATT&CK techniku právě tehdy, když je její
+    typ v této mapě. Deterministický (seřazené klíče i hodnoty).
+    """
+    out: dict[str, set[str]] = {}
+    for atype, tids in ATTACK_MAP.items():
+        for tid in tids:
+            out.setdefault(tid, set()).add(atype)
+    return {tid: sorted(types) for tid, types in sorted(out.items())}
+
+
 #: artifact typy bez přímé ATT&CK techniky (zdůvodněno — viz AK ≥ 80 %).
 ATTACK_UNMAPPED: dict[str, str] = {
     "browser_setting": "konfigurační data prohlížeče bez přímé techniky",

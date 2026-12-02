@@ -2,6 +2,7 @@
  * F4.1 — typovaný API klient STOPA web backendu (FastAPI).
  * Same-origin fetch; v dev režimu Vite proxy /api → localhost:8042.
  */
+import type { TechniqueTypeMap } from "./filter";
 
 export class ApiError extends Error {
   status: number;
@@ -47,6 +48,10 @@ export interface TimelineRow {
   title?: string | null;
   source_id?: string | null;
   anomaly_flags?: string[];
+  /** E3-1 — křížové filtrování: soubor a normalizované subjekty události. */
+  file_id?: string | null;
+  rel_path?: string | null;
+  subject_values?: unknown[];
   [key: string]: unknown;
 }
 
@@ -54,8 +59,14 @@ export interface TimelineRow {
 export interface EntityRow {
   id: string;
   kind: string;
-  value_normalized: string;
+  /** Normalizovaná hodnota — backend klíč ``value`` (E3-1 oprava: SPA čtela neexistující pole). */
+  value?: string;
+  /** Backward-kompatibilní alias (staré buildy / testy). */
+  value_normalized?: string;
+  raw_value?: string | null;
   occurrences?: number;
+  first_seen?: string | null;
+  last_seen?: string | null;
   [key: string]: unknown;
 }
 
@@ -98,6 +109,8 @@ export interface TimelineIntelData {
     event_id: string;
     reasons: string[];
     severity: "low" | "medium" | "high";
+    /** E3-1 — čas podkladové události (None pokud nebyl parsován) pro cross-filtering. */
+    ts_utc?: string | null;
   }>;
   summary: Record<string, number>;
 }
@@ -243,6 +256,10 @@ export const api = {
   /** P4-4 W2 — MITRE ATT&CK heat-mapa (F6.3 API). */
   attackMap(caseId: string): Promise<AttackHeatmapData> {
     return req(`/api/cases/${encodeURIComponent(caseId)}/attack-map`);
+  },
+  /** E3-1 — inverze technika → artifact typy pro křížové filtrování. */
+  attackTypeMap(caseId: string): Promise<TechniqueTypeMap> {
+    return req(`/api/cases/${encodeURIComponent(caseId)}/attack-type-map`);
   },
   /** P4-4 W2 — STIX intrusion-set export URL heat-mapy (F6.3). */
   attackMapStixUrl(caseId: string): string {

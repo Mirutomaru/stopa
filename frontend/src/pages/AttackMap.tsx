@@ -3,15 +3,19 @@ import { api, ApiError } from "../lib/api";
 import type { AttackHeatmapData, AttackTechnique } from "../lib/api";
 import { useCurrentCase } from "../lib/case";
 import { useI18n } from "../i18n";
+import FilterBar from "../components/FilterBar";
+import { useCrossFilter } from "../lib/filter";
 
 /** P4-4 W2 — MITRE ATT&CK heat-mapa (parita s legacy F6.3: taktiky×techniky).
  *
  *  Řádky = taktiky, buňky = techniky; intenzita barvy ∝ počet artefaktů na
  *  technice; tooltip = vzorky artefaktů (title/rel_path) — stejně jako legacy.
- *  Taktika bez hitů se nevykresluje (parita s renderAttackMap v modules.js). */
+ *  Taktika bez hitů se nevykresluje (parita s renderAttackMap v modules.js).
+ *  E3-1 — buňka je klikací: zapne/zruší dimenzi „technika“ sdíleného křížového filtru. */
 export default function AttackMapPage() {
   const { t } = useI18n();
   const { current } = useCurrentCase();
+  const { filter, update } = useCrossFilter();
   const [data, setData] = useState<AttackHeatmapData | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -28,6 +32,11 @@ export default function AttackMapPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [caseId]);
 
+  function toggleTechnique(x: AttackTechnique) {
+    if (filter.technique?.id === x.id) update({ technique: undefined });
+    else update({ technique: { id: x.id, name: x.name, tactic: x.tactic } });
+  }
+
   if (!current) {
     return (<><h1>{t("attack_heading")}</h1><div className="muted">← {t("cases_heading")}.</div></>);
   }
@@ -40,6 +49,7 @@ export default function AttackMapPage() {
   return (
     <>
       <h1>{t("attack_heading")} — {current.name}</h1>
+      <FilterBar />
       {error && (
         <div className="error">{t("error_prefix")} {error} <button onClick={load}>{t("retry")}</button></div>
       )}
@@ -68,12 +78,20 @@ export default function AttackMapPage() {
                     const samples = ((data.cells ?? {})[x.id] ?? [])
                       .map((s) => s.title || s.rel_path || "")
                       .join("; ");
+                    // E3-1 — vybraná technika: zvýraznění okrajem (background se nemění → testy paritní)
+                    const selected = filter.technique?.id === x.id;
                     return (
                       <span
                         key={x.id}
                         className="attack-cell"
-                        style={{ background: `rgba(239,68,68,${alpha.toFixed(2)})` }}
+                        style={{
+                          background: `rgba(239,68,68,${alpha.toFixed(2)})`,
+                          ...(selected ? { outline: "2px solid #ffd166", cursor: "pointer" } : {}),
+                        }}
                         title={samples}
+                        onClick={() => toggleTechnique(x)}
+                        role="button"
+                        aria-pressed={selected}
                       >
                         {x.name} <b>{x.count}</b>
                       </span>

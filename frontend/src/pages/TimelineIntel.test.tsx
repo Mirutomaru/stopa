@@ -96,4 +96,54 @@ describe("TimelineIntel (P3-6 SPA view, smoke)", () => {
     await waitFor(() => expect(screen.getByText(/Chyba:/)).toBeInTheDocument());
     expect(screen.getByText("Zkusit znovu")).toBeInTheDocument();
   });
+
+  it("E3-1: časové okno filtruje sekce (nejistota bez ts → fail-closed mimo)", async () => {
+    // okno březen 2026: gap (1.–2. 3.) i outlier (5. 3.) v okně; uncertainty ev-9 nemá ts_utc
+    localStorage.setItem(
+      "stopa.filter",
+      JSON.stringify({ tsFrom: "2026-03-01T00:00:00Z", tsTo: "2026-03-31T23:59:59Z" }),
+    );
+    timelineIntel.mockResolvedValue(INTEL);
+    renderPage();
+    await waitFor(() => {
+      expect(screen.getByText(/12 analyzováno událostí/)).toBeInTheDocument();
+    });
+    // gapy + outliery zůstanou (v okně)
+    expect(screen.getByText("ev-1 / ev-7")).toBeInTheDocument();
+    // uncertainty bez ts_utc → sekcí filtruje na 0; ev-9 tak zůstane jen v outlierech
+    await waitFor(() => {
+      const h2s = Array.from(document.querySelectorAll("h2"));
+      expect(h2s.some((h) => (h.textContent ?? "").endsWith("(0)"))).toBe(true);
+    });
+    expect(screen.getAllByText("ev-9")).toHaveLength(1);
+  });
+
+  it("E3-1: entity filtr omezí korelace na vybraný subjekt", async () => {
+    localStorage.setItem(
+      "stopa.filter",
+      JSON.stringify({ entity: { kind: "user_account", value: "bob" } }),
+    );
+    timelineIntel.mockResolvedValue(INTEL);
+    renderPage();
+    await waitFor(() => {
+      expect(screen.getByText(/12 analyzováno událostí/)).toBeInTheDocument();
+    });
+    // korelace user:alice ≠ bob → sekce prázdná
+    await waitFor(() => {
+      const h2s = Array.from(document.querySelectorAll("h2"));
+      const corr = h2s.find((h) => (h.textContent ?? "").startsWith("Cross-source korelace"));
+      expect(corr?.textContent).toContain("(0)");
+    });
+    expect(screen.queryByText("user:alice")).not.toBeInTheDocument();
+  });
+
+  it("E3-1: aktivní filtr zobrazí FilterBar pod nadpisem", async () => {
+    localStorage.setItem(
+      "stopa.filter",
+      JSON.stringify({ tsFrom: "2026-03-01T00:00:00Z", tsTo: "2026-03-31T23:59:59Z" }),
+    );
+    timelineIntel.mockResolvedValue(INTEL);
+    renderPage();
+    await waitFor(() => expect(screen.getByTestId("filter-bar")).toBeInTheDocument());
+  });
 });

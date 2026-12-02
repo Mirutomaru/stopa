@@ -63,6 +63,16 @@ const DICT: Record<Lang, Record<string, string>> = {
     retry: "Zkusit znovu",
     live_online: "LIVE",
     live_offline: "OFFLINE (REST)",
+    // ── E3-1 — křížové filtrování ──
+    filter_time_window: "časové okno",
+    filter_entity: "entity",
+    filter_technique: "technika ATT&CK",
+    filter_clear_all: "Vymazat vše",
+    entities_hidden_by_filter: "skryto časovým filtrem",
+    filter_hidden_count: "skrývá aktivní křížový filtr",
+    artifact_xfilter_heading: "Křížové filtrování",
+    artifact_no_active_filters:
+      "Žádné aktivní filtry — vyberte časové okno v Timeline, uzel v grafu entit nebo buňku ATT&CK matice.",
   },
   en: {
     app_title: "STOPA — Forensic workbench",
@@ -123,6 +133,16 @@ const DICT: Record<Lang, Record<string, string>> = {
     retry: "Retry",
     live_online: "LIVE",
     live_offline: "OFFLINE (REST)",
+    // ── E3-1 — cross-filtering ──
+    filter_time_window: "time window",
+    filter_entity: "entity",
+    filter_technique: "ATT&CK technique",
+    filter_clear_all: "Clear all",
+    entities_hidden_by_filter: "hidden by time filter",
+    filter_hidden_count: "hidden by active cross-filter",
+    artifact_xfilter_heading: "Cross-filtering",
+    artifact_no_active_filters:
+      "No active filters — pick a timeline window, an entity graph node or an ATT&CK matrix cell.",
   },
 };
 

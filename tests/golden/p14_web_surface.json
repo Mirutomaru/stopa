@@ -87,6 +87,11 @@
   [
     "http",
     "GET",
+    "/api/cases/{case_id}/attack-type-map"
+  ],
+  [
+    "http",
+    "GET",
     "/api/cases/{case_id}/audit"
   ],
   [

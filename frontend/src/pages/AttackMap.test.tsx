@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import AttackMapPage from "./AttackMap";
 import { I18nProvider } from "../i18n";
@@ -135,5 +135,52 @@ describe("AttackMap (P4-4 W2 SPA view, parita F6.3)", () => {
       </MemoryRouter>,
     );
     await waitFor(() => expect(screen.getByText(/← Případy/)).toBeInTheDocument());
+  });
+
+  it("E3-1: klik na buňku zapne techniku v sdíleném filtru (FilterBar + localStorage)", async () => {
+    attackMap.mockResolvedValue(HEATMAP);
+    const { container } = renderPage();
+    await waitFor(() => expect(container.querySelectorAll(".attack-cell").length).toBe(3));
+
+    const cell = screen.getByRole("button", { name: /Web Shell Upload/ });
+    fireEvent.click(cell);
+
+    // FilterBar vyjede s chipem techniky; localStorage se synchronizuje napříč pohledy
+    await waitFor(() => expect(screen.getByTestId("filter-bar")).toBeInTheDocument());
+    const stored = JSON.parse(localStorage.getItem("stopa.filter") ?? "{}");
+    expect(stored.technique).toEqual({ id: "T1567", name: "Web Shell Upload", tactic: "TA0002" });
+    // vybraná buňka má zvýraznění okrajem + aria-pressed
+    await waitFor(() => {
+      const c = screen.getByRole("button", { name: /Web Shell Upload/ });
+      expect(c).toHaveAttribute("aria-pressed", "true");
+      expect((c as HTMLElement).style.outline).toContain("#ffd166");
+    });
+  });
+
+  it("E3-1: znovu klik na vybranou buňku techniku zruší (toggle)", async () => {
+    attackMap.mockResolvedValue(HEATMAP);
+    renderPage();
+    await waitFor(() => expect(screen.getByRole("button", { name: /User Execution/ })).toBeInTheDocument());
+
+    const cell = screen.getByRole("button", { name: /User Execution/ });
+    fireEvent.click(cell);
+    await waitFor(() => expect(screen.getByTestId("filter-bar")).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole("button", { name: /User Execution/ }));
+    await waitFor(() => expect(screen.queryByTestId("filter-bar")).not.toBeInTheDocument());
+    const stored = JSON.parse(localStorage.getItem("stopa.filter") ?? "{}");
+    expect(stored.technique).toBeUndefined();
+  });
+
+  it("E3-1: předpřipravený filtr z jiného pohledu se zobrazí (FilterBar persistence)", async () => {
+    localStorage.setItem(
+      "stopa.filter",
+      JSON.stringify({ technique: { id: "T1204", name: "User Execution", tactic: "TA0002" } }),
+    );
+    attackMap.mockResolvedValue(HEATMAP);
+    renderPage();
+    await waitFor(() => expect(screen.getByTestId("filter-bar")).toBeInTheDocument());
+    const c = screen.getByRole("button", { name: /User Execution/ });
+    expect(c).toHaveAttribute("aria-pressed", "true");
   });
 });

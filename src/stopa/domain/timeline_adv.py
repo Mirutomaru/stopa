@@ -370,11 +370,16 @@ REASON_NO_PARSER_VERSION = "no_parser_version"
 
 @dataclass(frozen=True)
 class UncertaintyExplanation:
-    """Proč je údaj události nejisté — kanonické důvody (seřazené)."""
+    """Proč je údaj události nejisté — kanonické důvody (seřazené).
+
+    E3-1: ``ts_utc`` = čas podkladové události (None pokud nebyl parsován) —
+    umožňuje křížové filtrování podle časového okna v SPA.
+    """
 
     event_id: str
     reasons: tuple[str, ...]     # lexikálně seřazené kódové příčiny
     severity: str                # low | medium | high (dle počtu důvodů)
+    ts_utc: str | None = None    # E3-1 — čas události pro cross-filtering
 
 
 def _flags_of(ev: dict) -> list[str]:
@@ -428,7 +433,10 @@ def explain_uncertainty(events: list[dict]) -> tuple[UncertaintyExplanation, ...
         if reasons:
             n = len(reasons)
             severity = "high" if n >= 3 else "medium" if n == 2 else "low"
-            out.append(UncertaintyExplanation(eid, tuple(sorted(reasons)), severity))
+            # E3-1 — čas události pro křížové filtrování (None pokud chybí/neplatný → fail-closed v SPA)
+            out.append(
+                UncertaintyExplanation(eid, tuple(sorted(reasons)), severity, ts_utc=ts.isoformat() if ts is not None else None)
+            )
     out.sort(key=lambda exp: exp.event_id)   # deterministické pořadí nezávislé na vstupu
     return tuple(out)
 

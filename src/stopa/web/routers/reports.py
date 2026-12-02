@@ -462,6 +462,26 @@ def register(app, ctx) -> None:
             )
         return hm
 
+    # ── E3-1 — křížové filtrování SPA: technika → artifact typy ─────────────
+    @app.get("/api/cases/{case_id}/attack-type-map")
+    def attack_type_map_view(case_id: str) -> dict[str, list[str]]:
+        """E3-1 — inverze ATT&CK mapy (technika → seřazené artifact typy).
+
+        SPA křížové filtrování: Timeline/ArtifactDetail filtruje události podle
+        vybrané techniky přes ``event_type`` ∈ mapa[technika]. Deterministický,
+        nezávislý na datech případu (jen case kontext pro auth paritu s attack-map).
+        """
+        _require("case.read", "attack_map", case_id=case_id)
+        from stopa.domain.mitre_attack import attack_type_map
+
+        db = open_db(case_id)
+        try:
+            if db.get_case(case_id) is None:  # type: ignore[call-arg]
+                raise HTTPException(404, f"case nenalezen: {case_id}")
+        finally:
+            db.close()
+        return attack_type_map()
+
     # ── report (FÁZE 7) ───────────────────────────────────────
     @app.get("/api/cases/{case_id}/report")
     def report(case_id: str, format: str = "html"):
