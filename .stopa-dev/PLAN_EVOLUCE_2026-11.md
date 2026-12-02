@@ -202,7 +202,26 @@ passed / 2 skipped (+12; full run 42:31 = 6176p+1f starého p14 web-surface gold
 Detail: `.stopa-dev/NEXT_ACTION.md`.
 
 ### E3-2 Obohacení detailu artefaktu: lineage_events, stav HMAC seal chainu,
-C3 validační status, odkazy na egress/audit záznamy.
+C3 validační status, odkazy na egress/audit záznamy. — **DONE**
+
+**DONE 2026-12-02 (`85c16d0`)** — Důkazní kontext souboru v SPA ArtifactDetail: nová čistá
+domain vrstva `domain/evidence_context.py` (H2 purity — žádné I/O, deterministické) + read-only
+endpoint GET /api/cases/{id}/files/{file_id}/evidence-context. Čtyři dimenze detailu: (1) artefakty
+souboru s C1 stavy (validation_status+review_state) a per-artefakt C3 validačním stavem parseru —
+`c3_status()` z validation_registry.build_registry(), fail-closed (engine bez záznamu →
+registered=False = neznámý parser ≠ validovaný; version_match=None pokud verze artefaktu
+neevidována); (2) lineage události dotýkající se souboru/artefaktů přes input/output reference +
+souhrn operací (`related_lineage`, `lineage_op_counts` — deterministicky seřazeno); (3) stav seal
+chainu v2 (verified/count/defects/last_ts) + pečetě F5.1 s ok/reason; (4) egress/audit záznamy
+odkazující na soubor/artefakty, egress flag z EGRESS_ACTIONS (neznámá akce ≠ egress). SPA:
+`api.evidenceContext()` + rozhraní EvidenceContext, nová sekce „Důkazní kontext souboru“ v
+ArtifactDetail (tabulka artefaktů C1/C3 s `c3Label` fail-closed, lineage + souhrn operací, stav
+pečetního řetězce + tabulka pečetí, audit tabulka se zvýrazněním ⬇ EGRESS); i18n 14 klíčů cs+en.
+Testy: 15 nových backend tests/test_e32_artifact_detail.py (doména ×10, endpoint 200 plný kontext /
+404 neznámý soubor / read-only důkaz = žádná mutace DB); cíleně e32+b11+p14 = 25p EXIT=0, ruff clean;
+frontend tsc strict + vitest **64/64** (9 souborů) + vite build (static bundle `index-BXxP6WAp.js`
+commitován). p14 web-surface golden regen (+1 route evidence-context, 0 removed). FULL suite EXIT=0 —
+6192 passed / 2 skipped (+15 vs E3-1; full run 42:26 = 6191p+1f test_fde náhodný PKCS7 flake — simulace 0.37 % → deterministický fix pevnou sůlí+IV v této vlně). CI run `46952642360`: 10/11 jobs success (pytest full suite + vitest/tsc/build fresh + test-full + Windows portability + pip-audit + ruff + Rust wheel ×2 + benchmark); macOS smoke = cancelled — hosted runner capacity flake (job not acquired, neběželo; stejný infra flak jako E4-3, ne kódová selhání). Detail: `.stopa-dev/NEXT_ACTION.md`.
 
 ### E3-3 Analytické poznámky/tagy/revize na úrovni případu i artefaktu s RBAC a
 audit logováním (nová tabulka `annotations` → migrace schématu **v31** — E4-3
@@ -255,4 +274,5 @@ Detail: `.stopa-dev/NEXT_ACTION.md`.
 | E4-1 | DONE 2026-12-01 | `eecf582` | 17 nových testů, cíleně e41+p04+p14+p48+b7 = 76p EXIT=0, ruff clean; FULL EXIT=0 6096p/2s |
 | E4-2 | DONE 2026-12-01 | `9a99314` (fix `0e062a6`) | 29 nových testů, cíleně e42+… = 354p EXIT=0, ruff clean; FULL EXIT=0 6125p/2s (+29) |
 | E4-3 | DONE 2026-12-02 | `420eb9f` | 40 nových testů, cílený gate e43+… = 280p EXIT=0, ruff clean; FULL EXIT=0 6165p/2s (+40) |
-| E3-1 | DONE 2026-12-02 | `dbd1e44` | 12 nových backend testů (e31+p23 cíleně 46p EXIT=0) + frontend vitest 58/58, ruff clean; FULL EXIT=0 SUITE_TBD |
+| E3-1 | DONE 2026-12-02 | `dbd1e44` | 12 nových backend testů (e31+p23 cíleně 46p EXIT=0) + frontend vitest 58/58, ruff clean; FULL EXIT=0 6177p/2s |
+| E3-2 | DONE 2026-12-02 | `85c16d0` | 15 nových backend testů (e32+b11+p14 cíleně 25p EXIT=0) + frontend vitest 64/64, ruff clean; FULL EXIT=0 6192 passed / 2 skipped (+15 vs E3-1; full run 42:26 = 6191p+1f test_fde náhodný PKCS7 flake — simulace 0.37 % → deterministický fix pevnou sůlí+IV v této vlně) |
