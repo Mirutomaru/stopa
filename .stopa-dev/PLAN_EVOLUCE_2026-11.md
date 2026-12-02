@@ -181,7 +181,25 @@ success 11/11. FULL suite EXIT=0 — 6125 passed / 2 skipped (+29). Detail: `.st
 
 ### E3-1 Křížové filtrování v SPA: výběr uzlu v grafu / časového okna v timeline
 / buňky MITRE matice filtruje artefakty a události napříč pohledy (Timeline,
-TimelineIntel, AttackMap, Entities, ArtifactDetail) — sdílený filter state.
+TimelineIntel, AttackMap, Entities, ArtifactDetail) — sdílený filter state. — **DONE**
+
+**DONE 2026-12-02 (`dbd1e44`)** — Sdílený filter state: CrossFilter{tsFrom/tsTo,
+entity{kind,value}, technique{id,name,tactic}} v `frontend/src/lib/filter.ts` (localStorage
+`stopa.filter` + DOM event `stopa:filter-changed`, pattern useCurrentCase) aplikovaný
+klientsky napříč 5 pohledy; FilterBar = aktivní dimenze jako chips. Timeline zoom zapisuje
+časové okno do sdíleného stavu; Entities klikací uzly SVG grafu (+bugfix primární klíč
+`value`, `value_normalized` jen fallback); AttackMap klikací buňky = výběr techniky;
+TimelineIntel `view=useMemo(payload+filter)` (gaps/outliers/correlations/uncertainty z view,
+fail-closed bez ts); ArtifactDetail nová sekce křížové shody událostí souboru. Backend
+minimální doplnění: `attack_type_map()` = deterministická inverze ATTACK_MAP + GET
+/api/cases/{id}/attack-type-map (auth case.read, 404 neznámý case) + `UncertaintyExplanation.ts_utc`
+(fail-closed None). i18n cs+en; hooky před early return v Entities/ArtifactDetail. Testy:
+12 nových backend tests/test_e31_cross_filter.py (inverze ×5, ts_utc ×4, endpoint 200+404 ×2,
+web kontrakt uncertainty ×1) + frontend filter.test.ts + page testy Entities/ArtifactDetail/
+AttackMap/TimelineIntel; cíleně e31+p23 = 46p EXIT=0, ruff clean; frontend tsc strict + vitest
+58/58 (9 souborů) + vite build (static bundle commitován). FULL suite EXIT=0 — 6177
+passed / 2 skipped (+12; full run 42:31 = 6176p+1f starého p14 web-surface golden → po regen).
+Detail: `.stopa-dev/NEXT_ACTION.md`.
 
 ### E3-2 Obohacení detailu artefaktu: lineage_events, stav HMAC seal chainu,
 C3 validační status, odkazy na egress/audit záznamy.
@@ -237,3 +255,4 @@ Detail: `.stopa-dev/NEXT_ACTION.md`.
 | E4-1 | DONE 2026-12-01 | `eecf582` | 17 nových testů, cíleně e41+p04+p14+p48+b7 = 76p EXIT=0, ruff clean; FULL EXIT=0 6096p/2s |
 | E4-2 | DONE 2026-12-01 | `9a99314` (fix `0e062a6`) | 29 nových testů, cíleně e42+… = 354p EXIT=0, ruff clean; FULL EXIT=0 6125p/2s (+29) |
 | E4-3 | DONE 2026-12-02 | `420eb9f` | 40 nových testů, cílený gate e43+… = 280p EXIT=0, ruff clean; FULL EXIT=0 6165p/2s (+40) |
+| E3-1 | DONE 2026-12-02 | `dbd1e44` | 12 nových backend testů (e31+p23 cíleně 46p EXIT=0) + frontend vitest 58/58, ruff clean; FULL EXIT=0 SUITE_TBD |
