@@ -104,7 +104,13 @@ def test_encrypt_decrypt_roundtrip():
     assert header.fs_type == "ext4"
 
 
-def test_wrong_password_raises():
+def test_wrong_password_raises(monkeypatch):
+    """Špatné heslo → FdeError; pevná sůl+IV = deterministický výsledek (náhodná
+    sůl má ~0.4 % šanci, že špatný klíč náhodou projde PKCS#7 kontrolou)."""
+    import os
+
+    seq = iter([SALT, IV])
+    monkeypatch.setattr(os, "urandom", lambda n: next(seq)[:n])
     image = encrypt_image(b"tajna data", "spravne")
     with pytest.raises(FdeError):
         decrypt_image(image, "nespravne")

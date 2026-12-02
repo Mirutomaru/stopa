@@ -9,12 +9,14 @@ const listCases = vi.fn();
 const files = vi.fn();
 const timeline = vi.fn();
 const attackTypeMap = vi.fn();
+const evidenceContext = vi.fn();
 vi.mock("../lib/api", () => ({
   api: {
     listCases: (...a: unknown[]) => listCases(...a),
     files: (...a: unknown[]) => files(...a),
     timeline: (...a: unknown[]) => timeline(...a),
     attackTypeMap: (...a: unknown[]) => attackTypeMap(...a),
+    evidenceContext: (...a: unknown[]) => evidenceContext(...a),
   },
   ApiError: class extends Error {},
 }));
@@ -48,13 +50,87 @@ function renderPage() {
   );
 }
 
+/** E3-2 — prázdný důkazní kontext (žádné artefakty/lineage/pečete/audit). */
+const CTX_EMPTY = {
+  file_id: "f1",
+  artifacts: [] as Array<Record<string, unknown>>,
+  lineage: { events: [] as Array<Record<string, unknown>>, op_counts: {} as Record<string, number> },
+  seal_chain: { verified: true, count: 0, defects: 0, last_ts: null },
+  seals: [] as Array<Record<string, unknown>>,
+  audit_refs: [] as Array<Record<string, unknown>>,
+  c3_available: false,
+};
+
+/** E3-2 — bohatý kontext souboru (artefakty + C1/C3 stavy, lineage, pečetě, egress). */
+const CTX = {
+  file_id: "f1",
+  artifacts: [
+    {
+      id: "art-1",
+      artifact_type: "email_message",
+      title: "Předmět dopisu",
+      confidence: 0.9,
+      parser_version: "2.1.0",
+      validation_status: "validated",
+      review_state: "reviewed",
+      c3: { registered: true, engine: "evtx", registry_version: "2.1.0", version_match: true },
+    },
+    {
+      id: "art-2",
+      artifact_type: "unknown_kind",
+      title: null,
+      confidence: null,
+      parser_version: null,
+      validation_status: "extracted",
+      review_state: "draft",
+      c3: { registered: false, engine: "zz" },
+    },
+  ],
+  lineage: {
+    events: [
+      {
+        id: "lin-1",
+        op_type: "extract",
+        tool_version: "stopa 3.0",
+        created_at: "2026-12-01T10:00:00+00:00",
+        input_refs: ["s1"],
+        output_refs: ["art-1"],
+      },
+    ],
+    op_counts: { extract: 1 },
+  },
+  seal_chain: { verified: true, count: 1, defects: 0, last_ts: "2026-12-01T11:00:00+00:00" },
+  seals: [{ id: 1, ts: "2026-12-01T11:00:00+00:00", ok: true, reason: null }],
+  audit_refs: [
+    {
+      id: 5,
+      ts: "2026-12-01T12:00:00+00:00",
+      action: "evidence_exported",
+      actor: "tester@lab.cz",
+      egress: true,
+      details: null,
+    },
+    {
+      id: 4,
+      ts: "2026-12-01T09:00:00+00:00",
+      action: "artifact_review_state",
+      actor: "peer@lab.cz",
+      egress: false,
+      details: null,
+    },
+  ],
+  c3_available: true,
+};
+
 describe("ArtifactDetail (E3-1 křížové filtrování)", () => {
   beforeEach(() => {
     localStorage.clear();
-    listCases.mockReset().mockResolvedValue([CASE]);
-    files.mockReset().mockResolvedValue([FILE, { id: "f2", rel_path: "evidence/other.bin" }]);
-    timeline.mockReset().mockResolvedValue(TL);
-    attackTypeMap.mockReset().mockResolvedValue({ T1567: ["file_hash"] });
+    vi.clearAllMocks();
+    listCases.mockResolvedValue([CASE]);
+    files.mockResolvedValue([FILE]);
+    timeline.mockResolvedValue(TL);
+    attackTypeMap.mockResolvedValue({ T1567: ["file_hash"] });
+    evidenceContext.mockResolvedValue(CTX_EMPTY);
   });
 
   it("vykreslí detail souboru + sekci křížového filtrování (bez filtru hint)", async () => {
@@ -140,5 +216,88 @@ describe("ArtifactDetail (E3-1 křížové filtrování)", () => {
       const section = screen.getByTestId("artifact-xfilter");
       expect(section.textContent).toContain("(0)");
     });
+  });
+});
+
+describe("ArtifactDetail (E3-2 důkazní kontext)", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    vi.clearAllMocks();
+    listCases.mockResolvedValue([CASE]);
+    files.mockResolvedValue([FILE]);
+    timeline.mockResolvedValue(TL);
+    attackTypeMap.mockResolvedValue({ T1567: ["file_hash"] });
+    evidenceContext.mockResolvedValue(CTX_EMPTY);
+  });
+
+  it("prázdný kontext → sekce s hinty, žádná tabulka", async () => {
+    renderPage();
+    const section = await waitFor(() => screen.getByTestId("artifact-evidence"));
+    expect(section.textContent).toContain("Důkazní kontext souboru");
+    // artefakty: 0 → hint; lineage/audit prázdné → hinty
+    expect(section.textContent).toContain("(0)");
+    expect(screen.getByText(/Žádné artefakty/)).toBeInTheDocument();
+    expect(screen.getByText(/Žádné lineage události souboru/)).toBeInTheDocument();
+    expect(screen.getByText(/Žádné související audit záznamy/)).toBeInTheDocument();
+  });
+
+  it("artefakty: C1 validace + C3 status (registrován ✓ / bez záznamu)", async () => {
+    evidenceContext.mockResolvedValue(CTX);
+    renderPage();
+    const section = await waitFor(() => screen.getByTestId("artifact-evidence"));
+    // oba artefakty souboru
+    expect(section.textContent).toContain("email_message");
+    expect(section.textContent).toContain("unknown_kind");
+    // C1 stavy + review_state
+    expect(section.textContent).toContain("validated (reviewed)");
+    expect(section.textContent).toContain("extracted (draft)");
+    // C3: shoda verze → registrován ✓; neznámý engine → bez záznamu (fail-closed)
+    expect(section.textContent).toContain("C3 registrován (2.1.0) ✓");
+    expect(screen.getByText(/C3 bez záznamu/)).toBeInTheDocument();
+  });
+
+  it("lineage: události + op_counts souhrn", async () => {
+    evidenceContext.mockResolvedValue(CTX);
+    renderPage();
+    const section = await waitFor(() => screen.getByTestId("artifact-evidence"));
+    // souhrn operací
+    expect(section.textContent).toContain("extract: 1");
+    // konkrétní událost: operace, nástroj, vstup→výstup
+    expect(section.textContent).toContain("stopa 3.0");
+    expect(section.textContent).toContain("s1 → art-1");
+    expect(screen.getByText(/Původ důkazu \(lineage\) \(1\)/)).toBeInTheDocument();
+  });
+
+  it("pečetní řetězec: ověřen + seznam pečetí", async () => {
+    evidenceContext.mockResolvedValue(CTX);
+    renderPage();
+    const section = await waitFor(() => screen.getByTestId("artifact-evidence"));
+    expect(section.textContent).toContain("ověřen");
+    expect(section.textContent).toContain("1 pečetí v řetězci");
+    // poslední pečeť + její stav
+    expect(section.textContent).toContain("2026-12-01T11:00:00+00:00");
+  });
+
+  it("audit záznamy: egress zvýrazněn, aktér zobrazen", async () => {
+    evidenceContext.mockResolvedValue(CTX);
+    renderPage();
+    const section = await waitFor(() => screen.getByTestId("artifact-evidence"));
+    // egress akce s flagem + normální akce bez něj
+    expect(section.textContent).toContain("⬇ EGRESS: evidence_exported");
+    expect(section.textContent).toContain("evidence_exported");
+    expect(screen.getAllByText("artifact_review_state").length).toBeGreaterThanOrEqual(1);
+    // aktéři
+    expect(section.textContent).toContain("tester@lab.cz");
+    expect(section.textContent).toContain("peer@lab.cz");
+  });
+
+  it("rozbitý řetězec → fail-closed zobrazení 'rozbitý'", async () => {
+    evidenceContext.mockResolvedValue({
+      ...CTX,
+      seal_chain: { verified: false, count: 2, defects: 1, last_ts: null },
+    });
+    renderPage();
+    const section = await waitFor(() => screen.getByTestId("artifact-evidence"));
+    expect(section.textContent).toContain("rozbitý");
   });
 });

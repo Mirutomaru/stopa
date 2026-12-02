@@ -55,6 +55,69 @@ export interface TimelineRow {
   [key: string]: unknown;
 }
 
+/** E3-2 — C3 validační status parseru artefaktu (fail-closed zobrazení). */
+export interface ArtifactC3 {
+  registered: boolean;
+  engine: string | null;
+  registry_version?: string | null;
+  /** true/false = shoda/rozporek verze; undefined/null = verze artefaktu neevidována. */
+  version_match?: boolean | null;
+}
+
+/** E3-2 — artefakt v důkazním kontextu souboru (C1/C3 stavy). */
+export interface ContextArtifact {
+  id: string;
+  artifact_type: string;
+  title?: string | null;
+  confidence?: number | null;
+  parser_version?: string | null;
+  /** C1 — extracted | validated | needs_validation. */
+  validation_status: string;
+  /** F4.3 — draft | reviewed | approved | court_ready. */
+  review_state: string;
+  c3: ArtifactC3;
+}
+
+/** E3-2 — lineage událost (původ důkazu) v kontextu souboru. */
+export interface LineageEventRow {
+  id: string;
+  op_type: string;
+  tool_version?: string | null;
+  created_at: string;
+  input_refs: string[];
+  output_refs: string[];
+}
+
+/** E3-2 — stav pečetí F5.1 (Ed25519) pro detail souboru. */
+export interface SealCheckRow {
+  id: number;
+  ts: string;
+  ok: boolean;
+  reason?: string | null;
+}
+
+/** E3-2 — audit záznam odkazující na soubor/artefakty (+ egress flag). */
+export interface AuditRefRow {
+  id: number;
+  ts: string;
+  action: string;
+  actor?: string | null;
+  /** True = akce opouštějící evidence (download/export). */
+  egress: boolean;
+  details?: Record<string, unknown> | null;
+}
+
+/** E3-2 — důkazní kontext souboru (obohacení detailu artefaktu). */
+export interface EvidenceContext {
+  file_id: string;
+  artifacts: ContextArtifact[];
+  lineage: { events: LineageEventRow[]; op_counts: Record<string, number> };
+  seal_chain: { verified: boolean; count: number; defects: number; last_ts: string | null };
+  seals: SealCheckRow[];
+  audit_refs: AuditRefRow[];
+  c3_available: boolean;
+}
+
 /** Kanonická entity (E4). */
 export interface EntityRow {
   id: string;
@@ -210,6 +273,12 @@ export const api = {
   },
   files(caseId: string, opts?: PageOpts & { family?: string }): Promise<FileRow[]> {
     return req(`/api/cases/${encodeURIComponent(caseId)}/files${qs(opts)}`);
+  },
+  // E3-2 — důkazní kontext souboru (obohacení detailu artefaktu): read-only agregace
+  evidenceContext(caseId: string, fileId: string): Promise<EvidenceContext> {
+    return req(
+      `/api/cases/${encodeURIComponent(caseId)}/files/${encodeURIComponent(fileId)}/evidence-context`,
+    );
   },
   timeline(caseId: string, opts?: PageOpts): Promise<TimelineRow[]> {
     return req(`/api/cases/${encodeURIComponent(caseId)}/timeline${qs(opts)}`);

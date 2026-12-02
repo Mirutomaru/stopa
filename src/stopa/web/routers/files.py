@@ -173,6 +173,99 @@ def register(app, ctx) -> None:
         finally:
             db.close()
 
+    @app.get("/api/cases/{case_id}/files/{file_id}/evidence-context")
+    def evidence_context(case_id: str, file_id: str) -> dict:
+        """E3-2 — Obohacení detailu artefaktu (SPA): důkazní kontext souboru.
+
+        Read-only agregace pro File Inspector: artefakty s C1 validačním stavem
+        a C3 stavem parseru, lineage události (původ důkazu), stav seal chainu v2
+        + pečeti F5.1 a egress/audit záznamy odkazující na soubor. Žádná mutace DB —
+        čistý soudní pohled nad existujícími vrstvami CaseDB.
+        """
+        _require("case.read", "evidence_context", case_id=case_id)
+        from stopa.domain.evidence_context import (
+            c3_status,
+            file_refs,
+            lineage_op_counts,
+            related_audit_entries,
+            related_lineage,
+        )
+
+        db = open_db(case_id)
+        try:
+            rec = db.get_file(file_id)
+            if rec is None or rec.source_id not in {s.id for s in db.list_sources(case_id)}:
+                raise HTTPException(404, f"soubor {file_id} nenalezen")
+
+            # filtr na soubor po Pythonu (stejný vzor jako /artifacts?file_id=)
+            artifacts_raw = [a.model_dump(mode="json") for a in db.list_artifacts(limit=10_000) if a.file_id == file_id]
+
+            # C3 registry (lazy sync s pipeline); selže jen při nesouladu → degradace
+            c3_available = True
+            reg_versions: dict[str, str] = {}
+            try:
+                from stopa.domain.validation_registry import build_registry
+
+                reg_versions = {pid: pv.version for pid, pv in build_registry().items()}
+            except Exception:  # RegistryError / chybějící pipeline — fail-closed zobrazení
+                c3_available = False
+
+            artifacts = []
+            for a in artifacts_raw:
+                details = a.get("details") if isinstance(a.get("details"), dict) else {}
+                engine = details.get("engine") if isinstance(details, dict) else None
+                entry = {k: a.get(k) for k in (
+                    "id", "artifact_type", "title", "confidence",
+                    "parser_version", "validation_status", "review_state",
+                )}
+                entry["c3"] = c3_status(engine, a.get("parser_version"), reg_versions)
+                artifacts.append(entry)
+
+            refs = file_refs(file_id, (a["id"] for a in artifacts_raw if a.get("id")))
+            lineage_events = related_lineage(db.list_lineage(case_id), refs)
+
+            chain_report = db.seal_repo.verify_chain(case_id)
+            records = chain_report.get("records") or []
+            last_ts: str | None = None
+            if records:  # záznamy v pořadí seq ASC → poslední = nejnovější pečeť řetězce
+                last_ts = max(records, key=lambda r: int(r.get("seq", 0)))["ts"]
+            seals = [
+                {"id": s["id"], "ts": s["ts"], "ok": bool(s["ok"]), "reason": s.get("reason")}
+                for s in db.seal_repo.verify_all()
+            ]
+
+            audit_refs = related_audit_entries(db.audit_repo.list_audit_log(limit=1000), refs)
+        finally:
+            db.close()
+
+        return {
+            "file_id": file_id,
+            "artifacts": artifacts,
+            "lineage": {
+                "events": [
+                    {
+                        "id": ev.id,
+                        "op_type": ev.op_type,
+                        "tool_version": ev.tool_version,
+                        "created_at": ev.created_at,
+                        "input_refs": list(ev.input_refs),
+                        "output_refs": list(ev.output_refs),
+                    }
+                    for ev in lineage_events
+                ],
+                "op_counts": lineage_op_counts(lineage_events),
+            },
+            "seal_chain": {
+                "verified": bool(chain_report.get("verified")),
+                "count": int(chain_report.get("count", 0)),
+                "defects": len(chain_report.get("defects") or []),
+                "last_ts": last_ts,
+            },
+            "seals": seals,
+            "audit_refs": audit_refs,
+            "c3_available": c3_available,
+        }
+
     # ── E8 — souborová metadata (PDF/OOXML/ID3/MP4/EXIF) ───────────────
     META_MAX_BYTES = 32 * 1024 * 1024  # metadata bývají na začátku; strop pro velké soubory
     @app.get("/api/cases/{case_id}/files/{file_id}/metadata")

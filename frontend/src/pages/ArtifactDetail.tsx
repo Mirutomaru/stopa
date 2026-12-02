@@ -1,5 +1,5 @@
 import { Link, useParams } from "react-router-dom";
-import type { FileRow, TimelineRow } from "../lib/api";
+import type { ArtifactC3, EvidenceContext, FileRow, TimelineRow } from "../lib/api";
 import { api } from "../lib/api";
 import { useCurrentCase, useFetch } from "../lib/case";
 import { useI18n } from "../i18n";
@@ -9,11 +9,23 @@ import { eventMatches, hasActiveFilter, inWindow, useCrossFilter } from "../lib/
 const TL_LIMIT = 1000;
 const MAX_MATCHES = 10;
 
+/** E3-2 — text C3 validačního status parseru (fail-closed zobrazení). */
+function c3Label(c: ArtifactC3, t: (k: string) => string): string {
+  if (!c.registered) return t("artifact_c3_unregistered");
+  const base = `${t("artifact_c3_registered")} (${String(c.registry_version ?? "")})`;
+  if (c.version_match === true) return `${base} ✓`;
+  if (c.version_match === false) return `${base} ⚠ ${t("artifact_c3_mismatch")}`;
+  return base; // verze artefaktu neevidována → shoda neznámo
+}
+
 /** Artifact detail (AK F4.1) — podrobnosti souboru + export link.
  *
  * E3-1 — sekce křížového filtrování: události timeline patřící tomuto souboru
- * se vyhodnotí proti aktivním dimenzím sdíleného filtru (čas/entity/technika);
- * zobrazí se počty shod a vzorek matchujících řádků. */
+ * se vyhodnotí proti aktivním dimenzím sdíleného filtru (čas/entities/technika);
+ * zobrazí se počty shod a vzorek matchujících řádků.
+ * E3-2 — důkazní kontext souboru: artefakty s C1/C3 validačním stavem parseru,
+ * lineage události (původ důkazu), stav pečetí F5.1 + seal chainu v2 a
+ * egress/audit záznamy odkazující na soubor. */
 export default function ArtifactDetailPage() {
   const { t } = useI18n();
   const { file_id: fileId } = useParams<{ file_id: string }>();
@@ -26,6 +38,11 @@ export default function ArtifactDetailPage() {
   // E3-1 — paralelní načtení událostí timeline + ATT&CK inverze (křížové shody).
   const tl = useFetch<TimelineRow[]>(() => (caseId ? api.timeline(caseId, { limit: TL_LIMIT }) : Promise.resolve([])), [caseId]);
   const tmap = useFetch<Record<string, string[]>>(() => (caseId ? api.attackTypeMap(caseId) : Promise.resolve({})), [caseId]);
+  // E3-2 — paralelní načtení důkazního kontextu souboru (artefakty + C1/C3, lineage, pečetě, audit).
+  const ctx = useFetch<EvidenceContext | null>(
+    () => (caseId && fileId ? api.evidenceContext(caseId, fileId) : Promise.resolve(null)),
+    [caseId, fileId],
+  );
 
   if (!current || !fileId) {
     return (
@@ -130,6 +147,106 @@ export default function ArtifactDetailPage() {
           </>
         )}
       </section>
+
+      {/* E3-2 — důkazní kontext souboru: obohacení detailu artefaktu. */}
+      {ctx.error && <div className="error">{t("error_prefix")} {ctx.error}</div>}
+      {ctx.data && (
+        <section className="card" style={{ marginTop: 16 }} data-testid="artifact-evidence">
+          <h2>{t("artifact_evidence_heading")}</h2>
+
+          {/* C1/C3 — artefakty souboru a validační status parseru */}
+          <h3>{t("artifact_artifacts_heading")} ({ctx.data.artifacts.length})</h3>
+          {ctx.data.artifacts.length === 0 ? (
+            <div className="muted">{t("artifact_none")}</div>
+          ) : (
+            <table className="grid">
+              <thead><tr><th>typ</th><th>název</th><th>parser verze</th><th>validace (C1)</th><th>C3</th></tr></thead>
+              <tbody>
+                {ctx.data.artifacts.map((a) => (
+                  <tr key={a.id}>
+                    <td>{String(a.artifact_type)}</td>
+                    <td>{String(a.title ?? a.id)}</td>
+                    <td>{String(a.parser_version ?? "—")}</td>
+                    <td>{String(a.validation_status)} ({String(a.review_state)})</td>
+                    <td>{c3Label(a.c3, t)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+
+          {/* Lineage — původ důkazu (události dotýkající se souboru/artefaktů) */}
+          <h3 style={{ marginTop: 12 }}>{t("artifact_lineage_heading")} ({ctx.data.lineage.events.length})</h3>
+          {ctx.data.lineage.events.length === 0 ? (
+            <div className="muted">{t("artifact_lineage_empty")}</div>
+          ) : (
+            <>
+              <p className="muted">
+                {Object.entries(ctx.data.lineage.op_counts).map(([k, v]) => `${k}: ${v}`).join(" · ")}
+              </p>
+              <table className="grid">
+                <thead><tr><th>UTC</th><th>operace</th><th>nástroj</th><th>vstup → výstup</th></tr></thead>
+                <tbody>
+                  {ctx.data.lineage.events.map((e) => (
+                    <tr key={e.id}>
+                      <td>{String(e.created_at)}</td>
+                      <td>{String(e.op_type)}</td>
+                      <td>{String(e.tool_version ?? "—")}</td>
+                      <td>
+                        {(e.input_refs.length ? e.input_refs.join(", ") : "∅")} →{" "}
+                        {(e.output_refs.length ? e.output_refs.join(", ") : "∅")}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
+          )}
+
+          {/* Pečetní řetězec — stav pečetí F5.1 + seal chain v2 (case-level) */}
+          <h3 style={{ marginTop: 12 }}>{t("artifact_sealchain_heading")}</h3>
+          <p>
+            <strong>{ctx.data.seal_chain.verified ? t("artifact_seal_verified") : t("artifact_seal_broken")}</strong>{" "}
+            ({ctx.data.seal_chain.count} pečetí v řetězci
+            {ctx.data.seal_chain.last_ts ? `, poslední ${String(ctx.data.seal_chain.last_ts)}` : ""})
+          </p>
+          {ctx.data.seals.length > 0 && (
+            <table className="grid">
+              <thead><tr><th>#</th><th>UTC</th><th>stav</th></tr></thead>
+              <tbody>
+                {ctx.data.seals.map((s) => (
+                  <tr key={s.id}>
+                    <td>{String(s.id)}</td>
+                    <td>{String(s.ts)}</td>
+                    <td>
+                      {s.ok ? t("artifact_seal_verified") : `${t("artifact_seal_broken")}${s.reason ? ` — ${String(s.reason)}` : ""}`}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+
+          {/* Egress a audit záznamy odkazující na soubor/artefakty */}
+          <h3 style={{ marginTop: 12 }}>{t("artifact_audit_heading")} ({ctx.data.audit_refs.length})</h3>
+          {ctx.data.audit_refs.length === 0 ? (
+            <div className="muted">{t("artifact_audit_empty")}</div>
+          ) : (
+            <table className="grid">
+              <thead><tr><th>UTC</th><th>akce</th><th>aktér</th></tr></thead>
+              <tbody>
+                {ctx.data.audit_refs.map((e) => (
+                  <tr key={e.id}>
+                    <td>{String(e.ts)}</td>
+                    <td>{e.egress ? "⬇ EGRESS: " : ""}{String(e.action)}</td>
+                    <td>{String(e.actor ?? "—")}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </section>
+      )}
     </>
   );
 }

@@ -73,6 +73,20 @@ const DICT: Record<Lang, Record<string, string>> = {
     artifact_xfilter_heading: "Křížové filtrování",
     artifact_no_active_filters:
       "Žádné aktivní filtry — vyberte časové okno v Timeline, uzel v grafu entit nebo buňku ATT&CK matice.",
+    // E3-2 — obohacení detailu artefaktu: důkazní kontext souboru
+    artifact_evidence_heading: "Důkazní kontext souboru",
+    artifact_artifacts_heading: "Artefakty a validace",
+    artifact_none: "Žádné artefakty",
+    artifact_lineage_heading: "Původ důkazu (lineage)",
+    artifact_lineage_empty: "Žádné lineage události souboru",
+    artifact_sealchain_heading: "Pečetní řetězec",
+    artifact_seal_verified: "ověřen",
+    artifact_seal_broken: "rozbitý",
+    artifact_audit_heading: "Egress a audit záznamy",
+    artifact_audit_empty: "Žádné související audit záznamy",
+    artifact_c3_registered: "C3 registrován",
+    artifact_c3_unregistered: "C3 bez záznamu",
+    artifact_c3_mismatch: "verze se liší",
   },
   en: {
     app_title: "STOPA — Forensic workbench",
@@ -143,6 +157,20 @@ const DICT: Record<Lang, Record<string, string>> = {
     artifact_xfilter_heading: "Cross-filtering",
     artifact_no_active_filters:
       "No active filters — pick a timeline window, an entity graph node or an ATT&CK matrix cell.",
+    // E3-2 — enriched artifact detail: file evidence context
+    artifact_evidence_heading: "File evidence context",
+    artifact_artifacts_heading: "Artifacts and validation",
+    artifact_none: "No artifacts",
+    artifact_lineage_heading: "Evidence lineage",
+    artifact_lineage_empty: "No lineage events for this file",
+    artifact_sealchain_heading: "Seal chain",
+    artifact_seal_verified: "verified",
+    artifact_seal_broken: "broken",
+    artifact_audit_heading: "Egress and audit records",
+    artifact_audit_empty: "No related audit entries",
+    artifact_c3_registered: "C3 registered",
+    artifact_c3_unregistered: "Not in C3 registry",
+    artifact_c3_mismatch: "version mismatch",
   },
 };
 

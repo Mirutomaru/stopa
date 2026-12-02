@@ -157,6 +157,11 @@
   [
     "http",
     "GET",
+    "/api/cases/{case_id}/files/{file_id}/evidence-context"
+  ],
+  [
+    "http",
+    "GET",
     "/api/cases/{case_id}/files/{file_id}/export"
   ],
   [
