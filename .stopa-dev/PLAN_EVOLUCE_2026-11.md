@@ -225,7 +225,34 @@ commitován). p14 web-surface golden regen (+1 route evidence-context, 0 removed
 
 ### E3-3 Analytické poznámky/tagy/revize na úrovni případu i artefaktu s RBAC a
 audit logováním (nová tabulka `annotations` → migrace schématu **v31** — E4-3
-obsadilo v30 konektory, fail-closed).
+obsadilo v30 konektory, fail-closed). — **DONE**
+
+**DONE 2026-12-03 (`a9433f1`)** — Analytické poznámky/tagy/revize s append-only revizním řetězcem
+a hash chainem (tamper detekce bez klíče; GENESIS root per logická anotace). Design doc
+`docs/EVOLUTION_E3_3_ANNOTATIONS.md`. Čistá doména `domain/annotations.py` (H2 purity — semantická
+validace ValueError: target_kind='case' ⇒ target_id=None a naopak; tagy idempotentní = stejný
+normalizovaný text → stejné annotation_id scoped case+target, poznámky vždy nové) +
+`data/annotation_repository.py` (pattern F5.4 — add/update/delete=tombstone/resurrect po re-add,
+list per case s filtry target_kind/target_id [multi-tenant invarianta], audit akce
+annotation_added/updated/deleted, actor = case examiner). Migrace **v31** (SCHEMA_VERSION 30→31):
+aditivní tabulka annotations + index, FK ON DELETE CASCADE; 6 historických schema pinů posunuto
+v30→v31 (stp041_wave3/p02/p04/p24/p25/p33). Web `web/routers/annotations.py`: GET list (+chain_ok) /
+POST 201 / GET historie revizí + chain_ok / PUT nová revize (same-text no-op) / DELETE tombstone —
+RBAC `_require("case.write")` (analyst read-only → 403), 404 neznámý case/anotace. SPA: sdílený
+komponent `components/Annotations.tsx` vložen v Dashboard (target_kind="case") i ArtifactDetail
+(target_kind="artifact"+file_id) — poznámkové karty, tag chips s ✕, formuláře přidání,
+chain_ok=false → fail-closed warning „Revizní hash řetězec porušen"; api.ts 5 metod + AnnotationRow,
+i18n cs+en. Invarianty BC beze změny (aditivní tabulka + nový API povrch). Testy: 25 nových backend
+tests/test_e33_annotations.py (doménová validace ×6 / ID determinismus + hash chain tamper ×3 /
+repository na tmp CaseDB ×10 [add+list, tag idempotence, nová revize, same-text no-op, missing
+raises, tombstone idempotentní, resurrect po re-add, verify_chains tamper, audit akce, actor z case
+examiner] / web endpointy ×6 [404 neznámý case, CRUD roundtrip + chain_ok, validace 400,
+update+delete missing 404, RBAC analyst read-only, tamper flips chain_ok]); cíleně e33+p14 = **27p
+EXIT=0**, ruff clean; frontend tsc strict + vitest **75/75** (10 souborů, +11: AnnotationsPanel 6 /
+Dashboard E3-3 2 / ArtifactDetail E3-3 3) + vite build (static bundle `index-Cv0Abt2S.js` commitován).
+p14 web-surface golden regen (+5 routes annotations, 0 removed). FULL suite EXIT=0 — **6217 passed /
+2 skipped** (+25 vs E3-2; full run 42:44). CI run `47068975945`: **11/11 jobs success** (včetně macOS
+smoke — tentokrát bez infra flaku). Detail: `.stopa-dev/NEXT_ACTION.md`.
 
 ### E4-3 Konektory: řízený/bezpečný sběr důkazů + obousměrné napojení na
 DFIR/threat-intel ekosystém — design doc nejdřív (write-blocker/karanténa/seal/
@@ -276,3 +303,4 @@ Detail: `.stopa-dev/NEXT_ACTION.md`.
 | E4-3 | DONE 2026-12-02 | `420eb9f` | 40 nových testů, cílený gate e43+… = 280p EXIT=0, ruff clean; FULL EXIT=0 6165p/2s (+40) |
 | E3-1 | DONE 2026-12-02 | `dbd1e44` | 12 nových backend testů (e31+p23 cíleně 46p EXIT=0) + frontend vitest 58/58, ruff clean; FULL EXIT=0 6177p/2s |
 | E3-2 | DONE 2026-12-02 | `85c16d0` | 15 nových backend testů (e32+b11+p14 cíleně 25p EXIT=0) + frontend vitest 64/64, ruff clean; FULL EXIT=0 6192 passed / 2 skipped (+15 vs E3-1; full run 42:26 = 6191p+1f test_fde náhodný PKCS7 flake — simulace 0.37 % → deterministický fix pevnou sůlí+IV v této vlně) |
+| E3-3 | DONE 2026-12-03 | `a9433f1` | 25 nových backend testů (e33+p14 cíleně 27p EXIT=0) + frontend vitest 75/75, ruff clean; FULL EXIT=0 6217 passed / 2 skipped (+25 vs E3-2; full run 42:44); CI `47068975945` = 11/11 success. Fáze 3 EVOLUCE hotová — START E5-2/E5-3 konkrétní konektory |
