@@ -80,7 +80,10 @@ from .commands.case import (
 
 # P3-3 — Automated Classification (pravidlový klasifikátor souborů + override)
 from .commands.classification import cmd_classify
-from .commands.connectors import cmd_connector_list  # E4-3 EVOLUCE — konektory (sběrový cyklus)
+from .commands.connectors import (  # E4-3/E5-2 EVOLUCE — konektory (sběrový cyklus + Volatility 3 import)
+    cmd_connector_import_vol,
+    cmd_connector_list,
+)
 
 # P1-4 — jádrové case operace přesunuty do cli/commands/core.py (re-export)
 from .commands.core import (
@@ -815,6 +818,21 @@ def build_parser() -> argparse.ArgumentParser:
     conns_p.add_argument("case_id")
     _add_json_flag(conns_p)
     conns_p.set_defaults(func=cmd_connector_list)
+
+    civ_p = _ex_sub(
+        conn_sub, "import-vol", help=t("cli.h.369"), example=t("cli.h.370"),
+    )
+    civ_p.add_argument("case_id")
+    civ_p.add_argument("--dump", required=True, metavar="PATH")
+    civ_p.add_argument(
+        "--plugin", action="append", default=None, metavar="PLUGIN",
+    )
+    civ_p.add_argument("--with-defaults", action="store_true")
+    civ_p.add_argument("--wb-override", action="store_true")
+    civ_p.add_argument("--profile", default=None, metavar="PROFIL")
+    civ_p.add_argument("--timeout", type=int, default=600, metavar="S")
+    _add_json_flag(civ_p)
+    civ_p.set_defaults(func=cmd_connector_import_vol)
 
     # F5.4 — write-blocker integration API (status/attach/remove + ingest gate)
     wb_p = _ex_sub(sub, "wb", help=t("cli.h.186"))

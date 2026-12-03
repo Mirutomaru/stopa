@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import argparse
 
-from .._util import _open_db, _print_json
+from .._util import _load_wb_gate_mode, _open_db, _print_json, _rich_progress
 
 
 def cmd_connector_list(args: argparse.Namespace) -> int:
@@ -36,5 +36,135 @@ def cmd_connector_list(args: argparse.Namespace) -> int:
                 f"{r['state']} — itemy: {r['item_count']}, digest: {digest}"
             )
         return 0
+    finally:
+        db.close()
+
+
+def cmd_connector_import_vol(args: argparse.Namespace) -> int:
+    """E5-2 — Volatility 3 import konektor (první evidence sběrový cyklus).
+
+    vol JSON výstupy → karanténa (mimo case.db) → validace → pečeť do
+    ``seal_chain`` → ingest artefaktů. WB brána při attach = fail-closed
+    výchozí (explicitní ``--wb-override`` se audituje). Design:
+    ``docs/EVOLUTION_E5_2_VOLATILITY.md``.
+
+    Exit kódy: 0 = cyklus hotov (i s parciálními plugin chybovými stavy, pokud
+    alespoň jeden artefakt vstoupil), 1 = vol/cyklus chyba (nic kompletně
+    neingestováno), 2 = WB brána blokuje / špatné argumenty, 3 = chybí vol CLI.
+    """
+    from pathlib import Path
+
+    from stopa.data import volatility as vol_mod
+    from stopa.data.vol_connector import (
+        VolatilityConnectorError,
+        WBGateBlocked,
+        run_vol_import,
+    )
+    from stopa.domain import mem_forensics as mf
+
+    json_mode = bool(getattr(args, "json", False))
+    dump_path = Path(args.dump).expanduser()
+
+    # výběr pluginů — semantika shodná s F1.2 memory-analyze
+    try:
+        chosen = list(args.plugin or [])
+        if args.with_defaults:
+            for p in mf.DEFAULT_PLUGINS:
+                if p not in chosen:
+                    chosen.append(p)
+        plugins = mf.validate_plugins(chosen) if chosen else list(mf.DEFAULT_PLUGINS)
+    except mf.MemForensicsError as e:
+        print(f"Chyba výběru pluginů: {e}")
+        return 2
+
+    if not vol_mod.vol_available():
+        msg = (
+            "vol CLI nenalezen — pip install volatility3 do STOPA venv, "
+            "nebo STOPA_VOL_BIN=/cesta/k/vol"
+        )
+        if json_mode:
+            _print_json({"error": "vol_not_found", "message": msg})
+        else:
+            print(f"⚠ {msg}")
+        return 3
+
+    db = _open_db(args.case_id)
+    try:
+        wb_mode = _load_wb_gate_mode(profile_name=getattr(args, "profile", None) or "forensic")
+
+        bar = None if json_mode else _rich_progress()
+        state: dict[str, object] = {"task": None}
+
+        def _progress(done: int, total: int, label: str = "") -> None:
+            if bar is not None:
+                if state["task"] is None and total:
+                    state["task"] = bar.add(label or f"vol {done}/{total}", total)
+                elif state["task"] is not None:
+                    bar.update(state["task"], done)  # type: ignore[arg-type]
+
+        results = vol_mod.run_vol_plugins(
+            str(dump_path), plugins, timeout_s=args.timeout, progress=_progress
+        )
+        outputs: dict[str, list[dict]] = {}
+        for plugin in plugins:  # deterministické pořadí (pořadí validace)
+            res = results.get(plugin)
+            if res is not None and res.rows is not None:
+                outputs[plugin] = res.rows
+
+        summary = run_vol_import(
+            db, args.case_id, dump_path, outputs, wb_mode=wb_mode, wb_override=args.wb_override
+        )
+
+        if json_mode:
+            _print_json({**summary, "case_id": args.case_id, "dump": str(dump_path)})
+        else:
+            print(f"[E5-2] Volatility 3 import konektor — {args.case_id}")
+            for plugin in plugins:
+                res = results.get(plugin)
+                if res is not None:
+                    note = f" (exit {res.exit_code})" if res.exit_code else ""
+                    print(f"  [vol] {plugin} → {len(res.rows)} řádků{note}")
+            digest = summary["digest"] or "—"
+            if len(digest) > 16:
+                digest = f"{digest[:16]}…"
+            print(
+                f"  karanténa: {summary['quarantine_dir']} — "
+                f"{summary['items']} souborů, digest: {digest}"
+            )
+            if summary.get("seal"):
+                print(f"  pečeť: #{summary['seal']['seal_id']} root={summary['seal']['root_hash16']}…")
+            if summary.get("idempotent_replay"):
+                print("  idempotentní replay — šarža už ingested (artefakty platí)")
+            else:
+                by_type = summary.get("by_type", {})
+                detail = ", ".join(f"{k}: {v}" for k, v in sorted(by_type.items())) or "—"
+                print(
+                    f"  ingest: {summary.get('artifacts_total', 0)} artefaktů — {detail} "
+                    f"(přidáno {summary.get('added_anomaly_flags', 0)} anomálie)"
+                )
+                for plugin, err in sorted(summary.get("plugin_errors", {}).items()):
+                    print(f"  ⚠ plugin chyba: {plugin}: {err}")
+
+        # exit kód — semantika F1.2: parciální plugin chyby jsou OK, pokud
+        # alespoň jeden artefakt vstoupil; replay = hotovo
+        if summary.get("idempotent_replay"):
+            return 0
+        errors = summary.get("plugin_errors", {})
+        total = summary.get("artifacts_total", 0)
+        return 0 if (total > 0 or not errors) else 1
+    except WBGateBlocked as e:
+        if json_mode:
+            _print_json({"error": "wb_gate_blocked", **e.details})
+        else:
+            print(f"⛔ WB brána blokuje attach: {e}")
+            for w in e.details.get("extra_warnings", []):
+                print(f"  ⚠ {w}")
+        return 2
+    except VolatilityConnectorError as e:
+        if json_mode:
+            _print_json({"error": "vol_connector_error", "message": str(e)})
+        else:
+            print(f"✗ E5-2 cyklus (fail-closed): {e}")
+        return 1
     finally:
         db.close()

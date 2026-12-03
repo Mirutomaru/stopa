@@ -371,5 +371,7 @@
   "cli.h.365": "stopa parser-contract --format json   # E4-2 — kontrakt celé parserové sady (C3 registry + provenance + 8 quality kategorií)",
   "cli.h.366": "E4-3 Konektory — sběrové konektory STOPA ↔ vnější svět (DFIR/intel) se cyklem karanténa → validace → seal → ingest",
   "cli.h.367": "přehled sběrových konektorů případu: stav, kind, verze, počet itemů a digest šarže",
-  "cli.h.368": "stopa connector list <case_id> --json   # E4-3 — sběrové konektory (karanténa/validace/seal/ingest)"
+  "cli.h.368": "stopa connector list <case_id> --json   # E4-3 — sběrové konektory (karanténa/validace/seal/ingest)",
+  "cli.h.369": "E5-2 Volatility 3 import konektor: vol JSON výstupy přes cyklus karanténa → validace → seal → ingest do case DB (WB brána fail-closed při attach, --wb-override se audituje)",
+  "cli.h.370": "stopa connector import-vol <case_id> --dump /cesta/k/dump.raw   # E5-2 — první evidence sběrový konektor"
 }

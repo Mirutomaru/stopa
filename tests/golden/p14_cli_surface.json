@@ -183,6 +183,19 @@
       "-h"
     ]
   },
+  "connector/import-vol": {
+    "opts": [
+      "--dump",
+      "--help",
+      "--json",
+      "--plugin",
+      "--profile",
+      "--timeout",
+      "--wb-override",
+      "--with-defaults",
+      "-h"
+    ]
+  },
   "connector/list": {
     "opts": [
       "--help",

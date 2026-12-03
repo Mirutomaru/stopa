@@ -371,5 +371,7 @@
   "cli.h.365": "stopa parser-contract --format json   # E4-2 — full parser suite contract (C3 registry + provenance + 8 quality categories)",
   "cli.h.366": "E4-3 Connectors — STOPA ↔ external world I/O boundaries (DFIR/intel) with quarantine → validate → seal → ingest cycle",
   "cli.h.367": "list case collection connectors: state, kind, version, item count and batch digest",
-  "cli.h.368": "stopa connector list <case_id> --json   # E4-3 — collection connectors (quarantine/validate/seal/ingest)"
+  "cli.h.368": "stopa connector list <case_id> --json   # E4-3 — collection connectors (quarantine/validate/seal/ingest)",
+  "cli.h.369": "E5-2 Volatility 3 import connector: vol JSON outputs via quarantine → validate → seal → ingest cycle into case DB (WB gate fail-closed at attach, --wb-override is audited)",
+  "cli.h.370": "stopa connector import-vol <case_id> --dump /path/to/dump.raw   # E5-2 — first evidence collection connector"
 }
