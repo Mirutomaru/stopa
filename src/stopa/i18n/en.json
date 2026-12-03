@@ -373,5 +373,8 @@
   "cli.h.367": "list case collection connectors: state, kind, version, item count and batch digest",
   "cli.h.368": "stopa connector list <case_id> --json   # E4-3 — collection connectors (quarantine/validate/seal/ingest)",
   "cli.h.369": "E5-2 Volatility 3 import connector: vol JSON outputs via quarantine → validate → seal → ingest cycle into case DB (WB gate fail-closed at attach, --wb-override is audited)",
-  "cli.h.370": "stopa connector import-vol <case_id> --dump /path/to/dump.raw   # E5-2 — first evidence collection connector"
+  "cli.h.370": "stopa connector import-vol <case_id> --dump /path/to/dump.raw   # E5-2 — first evidence collection connector",
+  "cli.h.371": "E5-3 STIX feed subscription connector: external STIX 2.1 bundle (--url/--file) via quarantine → validation (P2-5) → seal → ingest into ioc_feed_items (egress audit connector_fetched, WB gate fail-closed at attach)",
+  "cli.h.372": "stopa connector import-stix <case_id> --url https://feed.example/stix.json   # E5-3 — final EVOLUCE task (STIX subscription)",
+  "cli.h.373": "TLP level override for the whole batch (default from bundle, otherwise GREEN)"
 }

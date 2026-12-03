@@ -168,3 +168,97 @@ def cmd_connector_import_vol(args: argparse.Namespace) -> int:
         return 1
     finally:
         db.close()
+
+
+def cmd_connector_import_stix(args: argparse.Namespace) -> int:
+    """E5-3 — STIX feed subskripce konektor (intel strana sběrového cyklu).
+
+    Vnější STIX 2.1 bundle (``--url`` nebo ``--file``) → karanténa (mimo
+    case.db) → validace (P2-5 ``import_bundle``, fail-closed formátová
+    disciplína) → pečeť do ``seal_chain`` → ingest do ``ioc_feed_items``
+    (idempotentní P2-5 upsert; TLP/acquired_at provenience). Egress audit =
+    ``connector_fetched`` s aktérem + sha256; WB brána při attach = fail-closed
+    výchozí (explicitní ``--wb-override`` se audituje). Nezměněný re-fetch =
+    idempotentní replay, aktualizovaný feed = nová snapshot šarža vedle staré.
+    Design: ``docs/EVOLUTION_E5_3_STIX.md``.
+
+    Exit kódy: 0 = cyklus hotov (i idempotentní replay), 1 = fetch/cyklus/parse
+    chyba, 2 = WB brána blokuje / špatné argumenty. (Žádný exit 3 — není potřeba
+    externí binary.)
+    """
+    from stopa.data.stix_connector import (
+        StixConnectorError,
+        WBGateBlocked,
+        fetch_stix_source,
+        run_stix_import,
+    )
+
+    json_mode = bool(getattr(args, "json", False))
+
+    try:
+        raw, source_label = fetch_stix_source(
+            url=args.url, file_path=args.file, timeout_s=args.timeout
+        )
+    except StixConnectorError as e:
+        if json_mode:
+            _print_json({"error": "fetch_error", "message": str(e)})
+        else:
+            print(f"✗ Fetch STIX bundle selhal: {e}")
+        return 1
+
+    # explicitní --source-label přepíše odvozený label (URL/název souboru)
+    if getattr(args, "source_label", None):
+        source_label = args.source_label[:255]
+
+    db = _open_db(args.case_id)
+    try:
+        wb_mode = _load_wb_gate_mode(profile_name=getattr(args, "profile", None) or "forensic")
+        summary = run_stix_import(
+            db,
+            args.case_id,
+            raw,
+            source_label,
+            fetch_url=args.url,
+            wb_mode=wb_mode,
+            wb_override=args.wb_override,
+            tlp_override=getattr(args, "tlp", None),
+        )
+
+        if json_mode:
+            _print_json({**summary, "case_id": args.case_id})
+        else:
+            print(f"[E5-3] STIX feed subskripce — {args.case_id}")
+            digest = summary["digest"] or "—"
+            if len(digest) > 16:
+                digest = f"{digest[:16]}…"
+            print(
+                f"  šarža: {summary['connector_id']} [{summary['subscription']}] — "
+                f"karanténa: {summary['quarantine_dir']}, digest: {digest}"
+            )
+            if summary.get("seal"):
+                print(f"  pečeť: #{summary['seal']['seal_id']} root={summary['seal']['root_hash16']}…")
+            if summary.get("idempotent_replay"):
+                print("  idempotentní replay — feed nezměněn (IoC platí, jsou pečetěné)")
+            else:
+                detail = ", ".join(f"{k}: {v}" for k, v in sorted(summary.get("by_kind", {}).items())) or "—"
+                tlp = ",".join(summary.get("tlp_levels", [])) or "—"
+                print(
+                    f"  ingest: {summary.get('iocs_total', 0)} IoC — {detail} (TLP: {tlp})"
+                )
+        return 0
+    except WBGateBlocked as e:
+        if json_mode:
+            _print_json({"error": "wb_gate_blocked", **e.details})
+        else:
+            print(f"⛔ WB brána blokuje attach: {e}")
+            for w in e.details.get("extra_warnings", []):
+                print(f"  ⚠ {w}")
+        return 2
+    except StixConnectorError as e:
+        if json_mode:
+            _print_json({"error": "stix_connector_error", "message": str(e)})
+        else:
+            print(f"✗ E5-3 cyklus (fail-closed): {e}")
+        return 1
+    finally:
+        db.close()

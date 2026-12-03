@@ -183,6 +183,20 @@
       "-h"
     ]
   },
+  "connector/import-stix": {
+    "opts": [
+      "--file",
+      "--help",
+      "--json",
+      "--profile",
+      "--source-label",
+      "--timeout",
+      "--tlp",
+      "--url",
+      "--wb-override",
+      "-h"
+    ]
+  },
   "connector/import-vol": {
     "opts": [
       "--dump",

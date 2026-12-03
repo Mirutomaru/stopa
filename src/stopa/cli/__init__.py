@@ -42,6 +42,9 @@ from stopa.domain.investigation_workspace import TASK_STATUSES  # P2-4 — works
 from stopa.domain.mem_forensics import DEFAULT_PLUGINS as _VOL_DEFAULT_PLUGINS
 from stopa.domain.profiles import PROFILES
 from stopa.domain.temp_images import reap_orphans  # P0.3 — obnova osiřelých dešifrovaných obrazů
+
+# E5-3 — TLP úrovně pro --tlp choices (P2-5 enum)
+from stopa.domain.threat_intel import TLP_LEVELS
 from stopa.domain.write_blocker import known_vendor_ids  # F5.4 — write-blocker API
 
 # P1-4 — helpery přesunuty do cli/_util.py (re-export pro kompatibilitní povrch)
@@ -80,7 +83,8 @@ from .commands.case import (
 
 # P3-3 — Automated Classification (pravidlový klasifikátor souborů + override)
 from .commands.classification import cmd_classify
-from .commands.connectors import (  # E4-3/E5-2 EVOLUCE — konektory (sběrový cyklus + Volatility 3 import)
+from .commands.connectors import (  # E4-3/E5-2/E5-3 EVOLUCE — konektory (sběrový cyklus, Volatility 3 + STIX feed subskripce)
+    cmd_connector_import_stix,
     cmd_connector_import_vol,
     cmd_connector_list,
 )
@@ -833,6 +837,24 @@ def build_parser() -> argparse.ArgumentParser:
     civ_p.add_argument("--timeout", type=int, default=600, metavar="S")
     _add_json_flag(civ_p)
     civ_p.set_defaults(func=cmd_connector_import_vol)
+
+    cis_p = _ex_sub(
+        conn_sub, "import-stix", help=t("cli.h.371"), example=t("cli.h.372"),
+    )
+    cis_p.add_argument("case_id")
+    stix_grp = cis_p.add_mutually_exclusive_group(required=True)
+    stix_grp.add_argument("--url", default=None, metavar="URL")
+    stix_grp.add_argument("--file", default=None, metavar="PATH")
+    cis_p.add_argument("--source-label", default=None, metavar="LABEL")
+    cis_p.add_argument(
+        "--tlp", choices=TLP_LEVELS, default=None, metavar="TLP",
+        help=t("cli.h.373"),
+    )
+    cis_p.add_argument("--wb-override", action="store_true")
+    cis_p.add_argument("--profile", default=None, metavar="PROFIL")
+    cis_p.add_argument("--timeout", type=int, default=600, metavar="S")
+    _add_json_flag(cis_p)
+    cis_p.set_defaults(func=cmd_connector_import_stix)
 
     # F5.4 — write-blocker integration API (status/attach/remove + ingest gate)
     wb_p = _ex_sub(sub, "wb", help=t("cli.h.186"))
