@@ -129,10 +129,10 @@ def db(dbdir: Path) -> CaseDB:
 
 class TestSchemaV26:
     def test_new_db_has_classifications_table(self, dbdir):
-        """Classifications tabulka (v26) persistuje i v aktuálním schématu (B10 v29, E4-3 v30)."""
+        """Classifications tabulka (v26) persistuje i v aktuálním schématu (B10 v29, E4-3 v30, E3-3 v31)."""
         from stopa.data.schema import SCHEMA_VERSION
 
-        assert SCHEMA_VERSION == 30
+        assert SCHEMA_VERSION == 31
         d = CaseDB(dbdir / f"{CASE_ID}.db")
         try:
             assert d.schema_version() == SCHEMA_VERSION
@@ -165,13 +165,13 @@ class TestSchemaV26:
         d.conn.commit()
         d.close()
 
-        d2 = CaseDB(path)  # reopen → apply_legacy_migrations (v26..v30 aditivní)
+        d2 = CaseDB(path)  # reopen → apply_legacy_migrations (v26..v31 aditivní)
         try:
-            assert d2.schema_version() == 30
+            assert d2.schema_version() == 31
             tables = {
                 r[0] for r in d2.conn.execute("SELECT name FROM sqlite_master WHERE type='table'")
             }
-            assert {"classifications", "seal_chain"} <= tables
+            assert {"classifications", "seal_chain", "annotations"} <= tables
         finally:
             d2.close()
 

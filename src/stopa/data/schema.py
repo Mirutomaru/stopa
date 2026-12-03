@@ -10,7 +10,7 @@ import sqlite3
 
 # E1: verze schématu — migrace běží idempotentně (IF NOT EXISTS / ALTER),
 # ale verzi umožňuje detekci starých case DB a zálohu před destruktivní změnou.
-SCHEMA_VERSION = 30
+SCHEMA_VERSION = 31
 
 
 def _schema_version(conn: sqlite3.Connection) -> int:
@@ -609,6 +609,30 @@ CREATE TABLE IF NOT EXISTS classifications (
     overridden_at TEXT               -- ISO UTC času override
 );
 CREATE INDEX IF NOT EXISTS idx_classifications_case ON classifications(case_id);
+"""
+
+# E3-3 EVOLUCE (v31): analytické poznámky/tagy/revize na úrovni případu i artefaktu.
+# Append-only revizní řetězec per logická anotace (annotation_id + seq) s hash
+# chainem (GENESIS → SHA-256 kanonického obsahu) — tamper detekce bez klíče,
+# pattern hypothesis_revisions/audit_log. Tagy mají deterministické annotation_id
+# (idempotentní vytvoření); poznámky náhodné. text='' = tombstone (smazání).
+ANNOTATIONS_DDL = """
+CREATE TABLE IF NOT EXISTS annotations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    case_id TEXT NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+    annotation_id TEXT NOT NULL,          -- stabilní ID logické anotace (nt-/tg-)
+    target_kind TEXT NOT NULL CHECK (target_kind IN ('case', 'artifact')),
+    target_id TEXT,                       -- file/soubor ID; NULL pro case-level
+    kind TEXT NOT NULL CHECK (kind IN ('note', 'tag')),
+    text TEXT NOT NULL,                   -- poznámka/tag; '' = tombstone (smazáno)
+    author TEXT,                          -- RBAC vyřešený aktér revize
+    seq INTEGER NOT NULL DEFAULT 1,       -- číslo revize logické anotace
+    prev_hash TEXT NOT NULL,              -- hash předchozí revize ('GENESIS' u první)
+    hash TEXT NOT NULL,                   -- SHA-256 kanonického obsahu — tamper detekce
+    created_at_utc TEXT NOT NULL,         -- čas vzniku této revize (ISO UTC)
+    UNIQUE (annotation_id, seq)
+);
+CREATE INDEX IF NOT EXISTS idx_annotations_case ON annotations(case_id);
 """
 
 SCHEMA = _SCHEMA_CORE + MULTITENANT_DDL + COLLAB_DDL + CASE_SEALS_DDL + """

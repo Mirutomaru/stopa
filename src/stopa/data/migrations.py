@@ -10,6 +10,7 @@ from __future__ import annotations
 import sqlite3
 
 from stopa.data.schema import (
+    ANNOTATIONS_DDL,
     CASE_SEALS_DDL,
     CLASSIFICATIONS_DDL,
     COLLAB_DDL,
@@ -141,6 +142,7 @@ def apply_legacy_migrations(conn: sqlite3.Connection) -> None:
     apply_source_manifest_migration(conn)  # P0.4/P1 (v28): sources manifest sloupce (aditivní)
     apply_ingest_profile_migration(conn)  # B10 (v29): sources.ingest_profile — provenience profilu (aditivní)
     apply_connector_migration(conn)  # E4-3 EVOLUCE (v30): konektory — sběrový cyklus karanténa/validace/seal (aditivní)
+    apply_annotation_migration(conn)  # E3-3 EVOLUCE (v31): analytické poznámky/tagy/revize (aditivní)
     # E1: verze schématu — stará DB se migrují idempotentně nahoře;
     # po migraci zaznamenáme aktuální verzi pro diagnostiku (stopa audit / Diagnostics).
     if _schema_version(conn) < SCHEMA_VERSION:
@@ -546,5 +548,18 @@ def apply_connector_migration(conn: sqlite3.Connection) -> None:
     ``docs/EVOLUTION_E4_3_CONNECTORS.md``.
     """
     conn.executescript(CONNECTORS_DDL)
+    conn.commit()
+
+
+def apply_annotation_migration(conn: sqlite3.Connection) -> None:
+    """E3-3 EVOLUCE (v31): tabulka ``annotations`` — analytické poznámky/tagy/revize.
+
+    Append-only revizní řetězec per logická anotace s hash chainem (tamper
+    detekce bez klíče); cíle na úrovni případu i artefaktu, RBAC + audit log.
+    Čistě aditivní (nová tabulka + index; FK na cases řeší ON DELETE CASCADE).
+    Idempotentní IF NOT EXISTS → no-op na nových DB, doplní chybějící strukturu
+    starých case DB. Design: ``docs/EVOLUTION_E3_3_ANNOTATIONS.md``.
+    """
+    conn.executescript(ANNOTATIONS_DDL)
     conn.commit()
 

@@ -4,6 +4,7 @@ import { api } from "../lib/api";
 import { useCurrentCase, useFetch } from "../lib/case";
 import { useI18n } from "../i18n";
 import FilterBar from "../components/FilterBar";
+import AnnotationsPanel from "../components/Annotations";
 import { eventMatches, hasActiveFilter, inWindow, useCrossFilter } from "../lib/filter";
 
 const TL_LIMIT = 1000;
@@ -247,6 +248,9 @@ export default function ArtifactDetailPage() {
           )}
         </section>
       )}
+
+      {/* E3-3 — analytické poznámky/tagy tohoto souboru (artifact-level). */}
+      <AnnotationsPanel caseId={current.id} targetKind="artifact" targetId={fileId} />
     </>
   );
 }

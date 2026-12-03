@@ -51,8 +51,8 @@ def _manifest_audit(db: CaseDB, action: str) -> list[dict]:
 
 
 def test_fresh_db_has_manifest_columns(tmp_path: Path):
-    """Manifest sloupce (v28) persistují i v aktuálním schématu (B10 v29, E4-3 v30)."""
-    assert SCHEMA_VERSION == 30
+    """Manifest sloupce (v28) persistují i v aktuálním schématu (B10 v29, E4-3 v30, E3-3 v31)."""
+    assert SCHEMA_VERSION == 31
     db, _ = _make_case_db(tmp_path)
     cols = {r["name"] for r in db.conn.execute("PRAGMA table_info(sources)").fetchall()}
     missing = [c for c in MANIFEST_COLUMNS if c not in cols]

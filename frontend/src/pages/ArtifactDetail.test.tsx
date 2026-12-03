@@ -10,6 +10,8 @@ const files = vi.fn();
 const timeline = vi.fn();
 const attackTypeMap = vi.fn();
 const evidenceContext = vi.fn();
+// E3-3 — annotations panel (case i artifact level)
+const annotations = vi.fn();
 vi.mock("../lib/api", () => ({
   api: {
     listCases: (...a: unknown[]) => listCases(...a),
@@ -17,6 +19,7 @@ vi.mock("../lib/api", () => ({
     timeline: (...a: unknown[]) => timeline(...a),
     attackTypeMap: (...a: unknown[]) => attackTypeMap(...a),
     evidenceContext: (...a: unknown[]) => evidenceContext(...a),
+    annotations: (...a: unknown[]) => annotations(...a),
   },
   ApiError: class extends Error {},
 }));
@@ -131,6 +134,8 @@ describe("ArtifactDetail (E3-1 křížové filtrování)", () => {
     timeline.mockResolvedValue(TL);
     attackTypeMap.mockResolvedValue({ T1567: ["file_hash"] });
     evidenceContext.mockResolvedValue(CTX_EMPTY);
+    // E3-3 — panel anotací: default prázdný stav (nezasahují do ostatních testů)
+    annotations.mockResolvedValue({ annotations: [], chain_ok: true });
   });
 
   it("vykreslí detail souboru + sekci křížového filtrování (bez filtru hint)", async () => {
@@ -228,6 +233,8 @@ describe("ArtifactDetail (E3-2 důkazní kontext)", () => {
     timeline.mockResolvedValue(TL);
     attackTypeMap.mockResolvedValue({ T1567: ["file_hash"] });
     evidenceContext.mockResolvedValue(CTX_EMPTY);
+    // E3-3 — panel anotací: default prázdný stav (nezasahují do ostatních testů)
+    annotations.mockResolvedValue({ annotations: [], chain_ok: true });
   });
 
   it("prázdný kontext → sekce s hinty, žádná tabulka", async () => {
@@ -299,5 +306,65 @@ describe("ArtifactDetail (E3-2 důkazní kontext)", () => {
     renderPage();
     const section = await waitFor(() => screen.getByTestId("artifact-evidence"));
     expect(section.textContent).toContain("rozbitý");
+  });
+});
+
+describe("ArtifactDetail (E3-3 analytické poznámky/tagy souboru)", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    vi.clearAllMocks();
+    listCases.mockResolvedValue([CASE]);
+    files.mockResolvedValue([FILE]);
+    timeline.mockResolvedValue(TL);
+    attackTypeMap.mockResolvedValue({ T1567: ["file_hash"] });
+    evidenceContext.mockResolvedValue(CTX_EMPTY);
+    annotations.mockResolvedValue({ annotations: [], chain_ok: true });
+  });
+
+  it("panel souboru vykreslí poznámku + tag chip (artifact-level filtr)", async () => {
+    const NOTE = {
+      id: 1, case_id: CASE.id, annotation_id: "nt-0001", target_kind: "artifact",
+      target_id: FILE.id, kind: "note", text: "Shell script — ověřit C2 endpoint",
+      author: "matus@lab.cz", seq: 1, prev_hash: "GENESIS", hash: "h1",
+      created_at_utc: "2026-12-02T09:00:00+00:00",
+    };
+    const TAG = { ...NOTE, id: 2, annotation_id: "tg-0002", kind: "tag", text: "podezřelé" };
+    annotations.mockResolvedValue({ annotations: [NOTE, TAG], chain_ok: true });
+    renderPage();
+    const panel = await waitFor(() => screen.getByTestId("annotations-panel"));
+    expect(panel.textContent).toContain("Analytické poznámky a tagy");
+    // poznámka: text + autor
+    expect(screen.getByText("Shell script — ověřit C2 endpoint")).toBeInTheDocument();
+    expect(screen.getByText(/matus@lab\.cz/)).toBeInTheDocument();
+    // tag chip s hashem
+    expect(panel.textContent).toContain("#podezřelé");
+    // request nesl artifact-level filtr (target_kind + target_id)
+    expect(annotations).toHaveBeenCalledWith(CASE.id, {
+      target_kind: "artifact",
+      target_id: FILE.id,
+    });
+  });
+
+  it("chain_ok=false → fail-closed varování v panelu souboru", async () => {
+    annotations.mockResolvedValue({
+      annotations: [
+        {
+          id: 1, case_id: CASE.id, annotation_id: "nt-0001", target_kind: "artifact",
+          target_id: FILE.id, kind: "note", text: "poznámka", author: null, seq: 2,
+          prev_hash: "h1", hash: "tamper", created_at_utc: "2026-12-02T09:00:00+00:00",
+        },
+      ],
+      chain_ok: false,
+    });
+    renderPage();
+    await waitFor(() => expect(screen.getByTestId("annotations-chain-broken")).toBeInTheDocument());
+    expect(
+      screen.getByTestId("annotations-chain-broken").textContent,
+    ).toContain("Revizní hash řetězec porušen");
+  });
+
+  it("prázdný panel → hint 'Žádné poznámky ani tagy.'", async () => {
+    renderPage();
+    await waitFor(() => expect(screen.getByText(/Žádné poznámky ani tagy/)).toBeInTheDocument());
   });
 });

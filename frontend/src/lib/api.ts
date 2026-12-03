@@ -118,6 +118,30 @@ export interface EvidenceContext {
   c3_available: boolean;
 }
 
+/** E3-3 — řádek analytické anotace/tagu (aktuální revize; historie = stejné pole). */
+export interface AnnotationRow {
+  id: number;
+  case_id: string;
+  /** Stabilní ID logické anotace (nt-/tg-). */
+  annotation_id: string;
+  target_kind: "case" | "artifact";
+  /** Soubor ID; null pro case-level. */
+  target_id: string | null;
+  kind: "note" | "tag";
+  text: string;
+  author?: string | null;
+  seq: number;
+  prev_hash: string;
+  hash: string;
+  created_at_utc: string;
+}
+
+/** E3-3 — výstup GET .../annotations (aktuální stav + fail-closed chain check). */
+export interface AnnotationsPayload {
+  annotations: AnnotationRow[];
+  chain_ok: boolean;
+}
+
 /** Kanonická entity (E4). */
 export interface EntityRow {
   id: string;
@@ -337,5 +361,43 @@ export const api = {
   /** P4-4 W2 — Daubert challenge preparedness pack, JSON pro soud (F5.5 API). */
   daubertPackUrl(caseId: string): string {
     return `/api/cases/${encodeURIComponent(caseId)}/daubert-pack`;
+  },
+  // ── E3-3 — annotations (analytické poznámky / tagy / revize) ───────────
+  /** Aktuální stav anotací případu/souboru + fail-closed chain check. */
+  annotations(
+    caseId: string,
+    opts?: { target_kind?: string; target_id?: string },
+  ): Promise<AnnotationsPayload> {
+    return req(`/api/cases/${encodeURIComponent(caseId)}/annotations${qs(opts ?? {})}`);
+  },
+  /** Vytvořit poznámku/tag (201; tagy idempotentní — stejný text = stejné ID). */
+  annotationAdd(
+    caseId: string,
+    body: { target_kind: "case" | "artifact"; kind?: "note" | "tag"; text: string; target_id?: string | null },
+  ): Promise<AnnotationRow> {
+    return req(`/api/cases/${encodeURIComponent(caseId)}/annotations`, {
+      method: "POST",
+      body: JSON.stringify({ kind: "note", target_id: null, ...body }),
+    });
+  },
+  /** Plná revizní historie logické anotace + chain check. */
+  annotationHistory(
+    caseId: string,
+    annotationId: string,
+  ): Promise<{ revisions: AnnotationRow[]; chain_ok: boolean }> {
+    return req(`/api/cases/${encodeURIComponent(caseId)}/annotations/${encodeURIComponent(annotationId)}`);
+  },
+  /** Nová revize textu (append-only — staré řádky zůstávají v chainu). */
+  annotationUpdate(caseId: string, annotationId: string, text: string): Promise<AnnotationRow> {
+    return req(
+      `/api/cases/${encodeURIComponent(caseId)}/annotations/${encodeURIComponent(annotationId)}`,
+      { method: "PUT", body: JSON.stringify({ text }) },
+    );
+  },
+  /** Smazat = tombstone (idempotentní). */
+  annotationDelete(caseId: string, annotationId: string): Promise<{ deleted: boolean; annotation: AnnotationRow }> {
+    return req(`/api/cases/${encodeURIComponent(caseId)}/annotations/${encodeURIComponent(annotationId)}`, {
+      method: "DELETE",
+    });
   },
 };

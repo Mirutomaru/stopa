@@ -5,6 +5,7 @@ import { api, ApiError } from "../lib/api";
 import { useCurrentCase, fmtBytes } from "../lib/case";
 import { useLiveEvent } from "../lib/live-react";
 import { useI18n } from "../i18n";
+import AnnotationsPanel from "../components/Annotations";
 
 export default function DashboardPage() {
   const { t } = useI18n();
@@ -78,6 +79,8 @@ export default function DashboardPage() {
           </tbody>
         </table>
       </div>
+      {/* E3-3 — analytické poznámky/tagy otevřeného případu (case-level). */}
+      {current && <AnnotationsPanel caseId={current.id} targetKind="case" />}
     </>
   );
 }

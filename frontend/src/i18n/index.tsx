@@ -87,6 +87,17 @@ const DICT: Record<Lang, Record<string, string>> = {
     artifact_c3_registered: "C3 registrován",
     artifact_c3_unregistered: "C3 bez záznamu",
     artifact_c3_mismatch: "verze se liší",
+    // ── E3-3 — analytické poznámky / tagy (annotations) ────────────────
+    annotations_heading: "Analytické poznámky a tagy",
+    annotations_empty: "Žádné poznámky ani tagy.",
+    annotations_chain_broken: "Revizní hash řetězec porušen — ověřit audit log!",
+    annotation_new_note: "Nová poznámka",
+    annotation_note_placeholder: "Co jsem zjistil / co ještě ověřit…",
+    annotation_add_note_btn: "Přidat poznámku",
+    annotation_new_tag: "Nový tag",
+    annotation_tag_placeholder: "např. podezřelé, kopie-zdroj",
+    annotation_add_tag_btn: "Tag",
+    annotation_delete: "Smazat",
   },
   en: {
     app_title: "STOPA — Forensic workbench",
@@ -171,6 +182,17 @@ const DICT: Record<Lang, Record<string, string>> = {
     artifact_c3_registered: "C3 registered",
     artifact_c3_unregistered: "Not in C3 registry",
     artifact_c3_mismatch: "version mismatch",
+    // ── E3-3 — annotations (analytic notes / tags) ─────────────────────
+    annotations_heading: "Annotations and tags",
+    annotations_empty: "No notes or tags yet.",
+    annotations_chain_broken: "Revision hash chain broken — check the audit log!",
+    annotation_new_note: "New note",
+    annotation_note_placeholder: "What I found / what to verify…",
+    annotation_add_note_btn: "Add note",
+    annotation_new_tag: "New tag",
+    annotation_tag_placeholder: "e.g. suspicious, copy-source",
+    annotation_add_tag_btn: "Tag",
+    annotation_delete: "Delete",
   },
 };
 

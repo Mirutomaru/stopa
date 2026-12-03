@@ -926,6 +926,7 @@ def create_app(
     from .routers import (
         ai,
         analysis,
+        annotations,
         cases,
         classification,
         collab,
@@ -982,6 +983,7 @@ def create_app(
     reports.register(app, ctx)
     collab.register(app, ctx)
     investigation.register(app, ctx)  # P2-4 — investigation workspace
+    annotations.register(app, ctx)  # E3-3 — analytické poznámky/tagy/revize (RBAC + audit)
     intel.register(app, ctx)  # P2-5 — threat intelligence workspace (IoC feed + match)
     classification.register(app, ctx)  # P3-3 — automated classification souborů (+ override)
     registry.register(app, ctx)  # P2-2 — centrální registr případů (instance DB)

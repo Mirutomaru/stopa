@@ -7,6 +7,11 @@
   [
     "http",
     "DELETE",
+    "/api/cases/{case_id}/annotations/{annotation_id}"
+  ],
+  [
+    "http",
+    "DELETE",
     "/api/cases/{case_id}/artifacts/{artifact_id}/comments/{comment_id}"
   ],
   [
@@ -53,6 +58,16 @@
     "http",
     "GET",
     "/api/cases/{case_id}/analytics"
+  ],
+  [
+    "http",
+    "GET",
+    "/api/cases/{case_id}/annotations"
+  ],
+  [
+    "http",
+    "GET",
+    "/api/cases/{case_id}/annotations/{annotation_id}"
   ],
   [
     "http",
@@ -442,6 +457,11 @@
   [
     "http",
     "POST",
+    "/api/cases/{case_id}/annotations"
+  ],
+  [
+    "http",
+    "POST",
     "/api/cases/{case_id}/artifacts/{artifact_id}/comments"
   ],
   [
@@ -598,6 +618,11 @@
     "http",
     "POST",
     "/auth/logout"
+  ],
+  [
+    "http",
+    "PUT",
+    "/api/cases/{case_id}/annotations/{annotation_id}"
   ],
   [
     "http",
