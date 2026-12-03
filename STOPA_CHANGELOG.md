@@ -2,6 +2,15 @@
 
 Formát: Conventional Commits + fáze. Nejnovější nahoře.
 
+## [Unreleased] — 2026-12-03 (**STOPA 2.9**: EVOLUCE plán fáze 1–5 nad tagem `v2.8.0` (60 commitů) — soudní audit SWGDE/Daubert do reportů + striktní groundování citací a klasifikace tvrzení; výkon: SQLite dávkovaný ingest, DuckDB hot path bez kopie, Rust fast path access_log+win_prefetch (83.5× win_prefetch AK škála); SPA: parser health dashboard `stopa parser-health`, křížové filtrování grafu/timeline, obohacený detail artefaktu (lineage/seal chain/egress audit); analytické poznámky/tagy/revize s RBAC + auditem; konektory řízeného sběru: **Volatility 3** `connector import-vol` a **STIX feeds** `connector import-stix` (TLP, snapshot šarže, egress audit); Case DB v29→v31 (aditivní migrace v30 konektory + v31 poznámky); Rust core první změna od v2.7.1 (wheels carving extra zůstávají re-pinované na v2.7.0 — Python fallback, re-pin follow-up); post-release vlny 33–37 STP-077..081 zahrnuty (syslog + apache_combined reference piloti DIFFS=0); plná suite **6268p/2s** EXIT=0; CI na `955f28d` a `56daa7d` = **success 11/11**)
+
+EVOLUCE plán (fáze 1–5) dokončen ★ — detail v `docs/RELEASE_NOTES_2_9.md`:
+- **E5-1** soudní audit balíček (SWGDE/Daubert) do reportů a exportů (`7c1bdcd`), **E1-1..E1-3** striktní groundování citací fail-closed + povinná citace pro všechny role s klasifikací tvrzení + odvozené závěry `derived_conclusions` (`8437af6`, `0d2feb4`, `71a88a6`).
+- **E2-1..E2-4** výkon: benchmark brána 3 velikosti případů, SQLite `executemany`+transakce na batch, DuckDB ATTACH bez kopírování s staleness signaturou, Rust fast path do `stopa_core` (PyO3) — access_log 2.3×, win_prefetch **83.5×** (`dad5e6e`, `9c73efb`, `30ab481`, `5689499..95bde37`).
+- **E4-1..E4-3**: parser health dashboard CLI, harness/template pro nové parsery + CI brána, konektorový framework quarantine→validace→seal→ingest (migrace v30) (`eecf582`, `9a99314`, `420eb9f`).
+- **E3-1..E3-3**: křížové filtrování SPA, obohacený detail artefaktu (lineage_events + HMAC seal chain + egress audit), poznámky/tagy/revize na úrovni případu i artefaktu s RBAC a auditem revizí (migrace v31) (`dbd1e44`, `85c16d0`, `a9433f1`).
+- **E5-2/E5-3** konektory: Volatility 3 import (`7779a8a`), STIX feed subskripce s TLP a snapshot sémantikou šarží (`955f28d`).
+
 ## [Unreleased] — 2026-11-28 (**STOPA 2.8**: post-release vlna 37 nad tagem `v2.8.0` — §7 diferenciální validace pokračování: STP-081 Apache/Nginx combined access log parser + reference varianta apache_combined (druhý textový pilot; epoch z %t s rokem+TZ, TZ offstory pinují nezávislé výpočty); E2E shoda **DIFFS=0 / identical 8/8 / 100 %**; +84 offline testů)
 
 Post-release údržba nad tagem `v2.8.0`:
