@@ -306,10 +306,34 @@ EXIT=0 — **6238 passed / 2 skipped** (+21 vs E3-3); CI run `47091782207` (SHA 
 START = E5-3 STIX feed subskripce — poslední úkol EVOLUCE plánu.
 Detail: `.stopa-dev/NEXT_ACTION.md`.
 
-### E5-3 STIX feed subskripce (intel strana) — **START**
-S–M rozsah dle E4-3 design docu (follow-up tabulka): re-use P2-5 roundtrip + TLP labely/acquired_at; egress audit
-`connector_fetched`; stejný cyklus karanténa → validace → seal → ingest jako E5-2. Design doc nejdřív
-(`docs/EVOLUTION_E5_3_STIX.md`).
+### E5-3 STIX feed subskripce (intel strana) — **DONE**
+
+**DONE 2026-12-03 (`955f28d`)** — poslední úkol EVOLUCE plánu: threat-intel konektor se subscription sémantikou
+nad E4-3 frameworkem — STIX bundle z URL nebo lokálního souboru do case DB až po plném cyklu fail-closed
+karanténa → validace → seal → ingest. Design doc `docs/EVOLUTION_E5_3_STIX.md`. Čistá doména
+`domain/stix_connector.py` (H2 purity): identita šarže = raw byty feedu (`stix_batch_id` = `stix_feed_<sha256[:12]>`,
+nezávislá na source_label dle E5-2), jediný CollectionItem key="bundle", TLP/acquired_at provenance přes P2-5
+`import_bundle`. I/O orchestrátor `data/stix_connector.py`: `fetch_stix_source` (stdlib urllib; egress audit
+`connector_fetched` s URL+sha256+size PŘED WB bránou), `stix_attach` (WB fail-closed + audited override),
+`stix_collect_quarantine` (karanténa **mimo case DB** + bytová identita ověřena), `stix_validate_batch` (P2-5
+formátová validace IoC patternů — neplatné JSON / chybějící bundle kořen = šarža rejected, nic do case DB),
+`stix_seal_batch` (existující SealRepository.seal_case; bez cryptography = fail-closed „Pečeť nedostupná"),
+`stix_ingest_batch` (`import_bundle`, sdílené IoC deduplikovány UUIDv5(kind|value)) a `run_stix_import` s
+resume/idempotence: nezměněný obsah feedu = idempotentní replay (žádný nový seal), aktualizovaný obsah = nová
+pečetěná šarža vedle staré, osiřelá šarža / digest mismatch = fail-closed. CLI `stopa connector import-stix
+<case_id> --url URL | --file PATH [--source-label L] [--tlp TLP] [--wb-override] [--profile PROFIL]
+[--timeout S] [--json]` — exit 0/1/2; i18n cli.h.371–373 cs+en (parity); goldeny p14/p48 regen (117→118 klíčů,
++connector/import-stix jen). **Bez nové migrace** (ioc_feed_items = P2-5 v24; connectors/items = E4-3 v30).
+28 nových testů tests/test_e53_stix_connector.py (čistá doména / orchestrátor na tmp CaseDB s přesnou přechodovou
+sekvencí z audit_log + tamper detekce / karanténní soubory byte-identické mimo DB / P2-5 fail-closed validace /
+TLP override / multi-tenant izolace přes case_id / CLI exit kódy a json/text); cíleně e53+e43 = **70 passed EXIT=0**,
+ruff clean; vitest 75/75 + tsc strict OK (SPA beze změny). FULL suite všechny extras EXIT=0 — **6268 passed /
+2 skipped** (+30 vs E5-2); CI profily `[dev,web]` = 5789p/402s a `[dev,web,carving]` (aktivní Rust core) =
+5819p/372s oba EXIT=0. První CI run `47111566296` RED na původním SHA: minimální profil bez cryptography —
+`test_cli_text_output` čekal hlavičku „[E5-3]“, ale fail-closed řádka je „✗ E5-3 cyklus" (hranaté závorky jen v
+success hlavičce) → fix + amend (`692413e`→`955f28d`). CI run `47128499129` (SHA `955f28d`) = **11/11 success**.
+START = EVOLUCE plán dokončen ★ — další směr dle uživatelské priority nebo nový plán.
+Detail: `.stopa-dev/NEXT_ACTION.md`.
 
 ## Invarianty (žádné vylepšení je nesmí oslabit)
 - ~51 `_require(case_id=...)` guardů + multi-tenant izolace,
@@ -335,3 +359,4 @@ S–M rozsah dle E4-3 design docu (follow-up tabulka): re-use P2-5 roundtrip + T
 | E3-2 | DONE 2026-12-02 | `85c16d0` | 15 nových backend testů (e32+b11+p14 cíleně 25p EXIT=0) + frontend vitest 64/64, ruff clean; FULL EXIT=0 6192 passed / 2 skipped (+15 vs E3-1; full run 42:26 = 6191p+1f test_fde náhodný PKCS7 flake — simulace 0.37 % → deterministický fix pevnou sůlí+IV v této vlně) |
 | E3-3 | DONE 2026-12-03 | `a9433f1` | 25 nových backend testů (e33+p14 cíleně 27p EXIT=0) + frontend vitest 75/75, ruff clean; FULL EXIT=0 6217 passed / 2 skipped (+25 vs E3-2; full run 42:44); CI `47068975945` = 11/11 success. Fáze 3 EVOLUCE hotová — START E5-2/E5-3 konkrétní konektory |
 | E5-2 | DONE 2026-12-03 | `7779a8a` | 21 nových testů (cíleně e52+e43 = 61p EXIT=0; 7 plných-cyklu skipif without cryptography dle P4-6 — CI extra `fde`), ruff clean, goldeny p14/p48 regen 117 klíčů; FULL EXIT=0 6238 passed / 2 skipped (+21 vs E3-3); CI `47091782207` = 11/11 success. START E5-3 STIX feed subskripce — poslední úkol EVOLUCE |
+| E5-3 | DONE 2026-12-03 | `955f28d` (amend z `692413e`) | 28 nových testů (cíleně e53+e43 = 70p EXIT=0), ruff clean, goldeny p14/p48 regen 118 klíčů; FULL EXIT=0 6268 passed / 2 skipped (+30 vs E5-2); CI profily `[dev,web]` 5789p/402s + `[dev,web,carving]` (Rust core) 5819p/372s oba EXIT=0; CI `47128499129` = 11/11 success. **EVOLUCE plán dokončen ★** |
