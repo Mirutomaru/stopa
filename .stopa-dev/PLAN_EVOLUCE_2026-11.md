@@ -281,6 +281,36 @@ cancelled runner timeoutem (15 min 01 s, failure_reason None) — třetí instan
 (předchozí runs 46630441962, 46655542286). FULL suite EXIT=0 — 6165 passed / 2 skipped (+40).
 Detail: `.stopa-dev/NEXT_ACTION.md`.
 
+### E5-2 Volatility 3 import konektor (`stopa connector import-vol`) — **DONE**
+
+**DONE 2026-12-03 (`7779a8a`)** — první sběrový evidence konektor nad E4-3 frameworkem: vol JSON
+výstupy do case DB až po plném cyklu fail-closed karanténa → validace → seal → ingest. Design doc
+`docs/EVOLUTION_E5_2_VOLATILITY.md`. Čistá doména `domain/vol_connector.py` (H2 purity): identita šarže =
+kanonické JSON (`canonical_plugin_json`) + `vol_batch_digest` = quarantine_digest nad vol specem s placeholder
+label „-" (identita nezávislá na dump cestě). I/O orchestrátor `data/vol_connector.py`: `vol_attach` (WB brána
+fail-closed PŘED upsert — blokovaný běh zanechá jen audit `wb_check`; explicitní override se audituje jako
+`connector_wb_override`), `vol_collect_quarantine` (karanténní soubory mimo case DB + items s quarantined_path +
+digest šarže), `vol_validate_batch`, `vol_seal_batch` (existující SealRepository.seal_case — žádný nový mechanismus;
+bez cryptography = fail-closed „Pečeť nedostupná"), `vol_ingest_batch` (source+FileRecord + artefakty přes
+idempotentní replace_artifacts_for_file) a `run_vol_import` s resume/idempotence: osiřelí items v discovered →
+chyba, digest mismatch = fail-closed, ingested + stejný digest = no-op replay, rejected = terminál. CLI
+`stopa connector import-vol <case_id> --dump PATH [--plugin P]+ [--with-defaults] [--wb-override]
+[--profile PROFIL] [--timeout S] [--json]` — exit 0/1/2/3 (hotov i parciální / cyklus chyba / WB brána + špatné
+args / chybí vol), F1.2 defaultní pluginy, rich progress bar; i18n cli.h.369/370 cs+en; goldeny p14/p48 regen
+(116→117 klíčů). 21 nových testů tests/test_e52_vol_connector.py (doména / orchestrátor na tmp CaseDB s přesnou
+přechodovou sekvencí z audit_log / karanténní soubory byte-identické mimo DB / idempotentní replay + digest
+mismatch / multi-tenant izolace / CLI json happy + WB gate); 7 plných-cyklu testů nesou `skipif(not HAS_CRYPTO)`
+dle patternu P4-6 (CI instaluje jen `[dev,web]`, cryptography = volitelná extra `fde` — první CI run `47089072527`
+RED na 7× „Pečeť nedostupná" → fix + amend). Cíleně e52+e43 = **61 passed EXIT=0**, ruff clean; FULL suite
+EXIT=0 — **6238 passed / 2 skipped** (+21 vs E3-3); CI run `47091782207` (SHA `7779a8a`) = **11/11 success**.
+START = E5-3 STIX feed subskripce — poslední úkol EVOLUCE plánu.
+Detail: `.stopa-dev/NEXT_ACTION.md`.
+
+### E5-3 STIX feed subskripce (intel strana) — **START**
+S–M rozsah dle E4-3 design docu (follow-up tabulka): re-use P2-5 roundtrip + TLP labely/acquired_at; egress audit
+`connector_fetched`; stejný cyklus karanténa → validace → seal → ingest jako E5-2. Design doc nejdřív
+(`docs/EVOLUTION_E5_3_STIX.md`).
+
 ## Invarianty (žádné vylepšení je nesmí oslabit)
 - ~51 `_require(case_id=...)` guardů + multi-tenant izolace,
 - fail-closed WebSocket (close 4001/4003),
@@ -304,3 +334,4 @@ Detail: `.stopa-dev/NEXT_ACTION.md`.
 | E3-1 | DONE 2026-12-02 | `dbd1e44` | 12 nových backend testů (e31+p23 cíleně 46p EXIT=0) + frontend vitest 58/58, ruff clean; FULL EXIT=0 6177p/2s |
 | E3-2 | DONE 2026-12-02 | `85c16d0` | 15 nových backend testů (e32+b11+p14 cíleně 25p EXIT=0) + frontend vitest 64/64, ruff clean; FULL EXIT=0 6192 passed / 2 skipped (+15 vs E3-1; full run 42:26 = 6191p+1f test_fde náhodný PKCS7 flake — simulace 0.37 % → deterministický fix pevnou sůlí+IV v této vlně) |
 | E3-3 | DONE 2026-12-03 | `a9433f1` | 25 nových backend testů (e33+p14 cíleně 27p EXIT=0) + frontend vitest 75/75, ruff clean; FULL EXIT=0 6217 passed / 2 skipped (+25 vs E3-2; full run 42:44); CI `47068975945` = 11/11 success. Fáze 3 EVOLUCE hotová — START E5-2/E5-3 konkrétní konektory |
+| E5-2 | DONE 2026-12-03 | `7779a8a` | 21 nových testů (cíleně e52+e43 = 61p EXIT=0; 7 plných-cyklu skipif without cryptography dle P4-6 — CI extra `fde`), ruff clean, goldeny p14/p48 regen 117 klíčů; FULL EXIT=0 6238 passed / 2 skipped (+21 vs E3-3); CI `47091782207` = 11/11 success. START E5-3 STIX feed subskripce — poslední úkol EVOLUCE |
